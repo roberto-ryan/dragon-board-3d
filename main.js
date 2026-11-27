@@ -17,15 +17,16 @@ let kbMode=false;/* PlayStation glyphs by default; keyboard text only once the k
 const QS=new URLSearchParams(location.search);
 /* ---------- input ---------- */
 const keys={},pressed={};
-const kd=k=>{k=k.length>1?k:k.toLowerCase();if(!keys[k])pressed[k]=true;keys[k]=true;};
-const ku=k=>{k=k.length>1?k:k.toLowerCase();keys[k]=false;};
+const KA={Shift:'l2',v:'r2',Escape:'pause',p:'pause'};
+const kd=k=>{k=k.length>1?k:k.toLowerCase();k=KA[k]||k;if(!keys[k])pressed[k]=true;keys[k]=true;};
+const ku=k=>{k=k.length>1?k:k.toLowerCase();k=KA[k]||k;keys[k]=false;};
 addEventListener('keydown',e=>{if(e.key!=='Enter'&&!e.metaKey&&!e.ctrlKey&&!kbMode){kbMode=true;refreshHelp();}kd(e.key);if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();});
 addEventListener('keyup',e=>ku(e.key));
 const stick={x:0,y:0},gpad={x:0,y:0,l1:0,r1:0,on:false};
 /* PlayStation (DualShock 4 / DualSense) layout, Tony Hawk style:
    Left stick / D-pad steer + push, L1/R1 spin, X ollie, O flip, Square grab, Triangle grind/hook,
    R2 push, L2 brake, right stick Left/Up/Right = shouts, Options start. */
-const GPMAP={0:' ',1:'z',2:'x',3:'c',6:'s',7:'w'};const gpPrev={};
+const GPMAP={0:' ',2:'z',1:'x',3:'c',6:'l2',7:'r2'};const gpPrev={};
 function gpButtons(p,b){const k=i=>!!(p.buttons[i]&&p.buttons[i].pressed);return k(b);}
 function pollPad(){
  const pads=(navigator.getGamepads?navigator.getGamepads():[])||[];let p=null;for(const q of pads)if(q&&q.connected){p=q;break;}
@@ -38,11 +39,10 @@ function pollPad(){
  gpad.l1=k(4)?1:0;gpad.r1=k(5)?1:0;
  const now={};for(const i in GPMAP)now[GPMAP[i]]=k(+i);
  const rx=p.axes[2]||0,ry=p.axes[3]||0;now.q=rx<-.6;now.e=ry<-.6;now.r=rx>.6;
- now.Enter=k(9)||k(0);
- for(const n in now){const was=!!gpPrev[n];if(now[n]&&!was){if(n==='Enter'){if(G.state!=='play')startGame();}else kd(n);}if(!now[n]&&was&&n!=='Enter')ku(n);gpPrev[n]=now[n];}
- if(now.Enter&&G.state!=='play'){/* handled above */}
+ const st=k(9),x0=k(0);if(st&&!gpPrev._st){if(G.state==='play')togglePause();else startGame();}else if(x0&&!gpPrev._x0&&G.state!=='play')startGame();gpPrev._st=st;gpPrev._x0=x0;
+ for(const n in now){const was=!!gpPrev[n];if(now[n]&&!was)kd(n);if(!now[n]&&was)ku(n);gpPrev[n]=now[n];}
 }
-const GPHELP='<kbd>L-Stick</kbd> / <kbd>D-Pad</kbd> steer &amp; push · <kbd>✕</kbd> ollie (hold &amp; release) · <kbd>○</kbd> flip · <kbd>□</kbd> grab · <kbd>△</kbd> grind rails / hook dragons<br><kbd>L1</kbd><kbd>R1</kbd> spin · <kbd>R2</kbd> push · <kbd>L2</kbd> brake · <kbd>R-Stick ◀ ▲ ▶</kbd> shouts · <kbd>Options</kbd> start';
+const GPHELP='<kbd>L-Stick</kbd> / <kbd>D-Pad</kbd> steer, push (↑) &amp; brake (↓) · <kbd>✕</kbd> ollie (hold &amp; release) · <kbd>□</kbd> + direction flip · <kbd>○</kbd> + direction grab (hold to tweak) · <kbd>△</kbd> grind / hook dragons<br><kbd>L1</kbd><kbd>R1</kbd> air spin · <kbd>L2</kbd> + <kbd>✕</kbd> nollie · <kbd>R2</kbd> revert on landing · tap <kbd>↑</kbd><kbd>↓</kbd> manual · <kbd>↑</kbd><kbd>↑</kbd> + <kbd>✕</kbd> boneless · <kbd>R-Stick ◀ ▲ ▶</kbd> shouts · <kbd>Start</kbd> pause';
 addEventListener('gamepadconnected',()=>{});
 if(isTouch){
  $('tp').style.display='block';$('stick').parentElement.querySelector('[data-k=r]').style.display='flex';
@@ -56,7 +56,7 @@ if(isTouch){
  const se=e=>{for(const t of e.changedTouches)if(t.identifier===sid){sid=null;stick.x=stick.y=0;kn.style.transform='';}};
  st.addEventListener('touchend',se);st.addEventListener('touchcancel',se);
 }
-const KBHELP='<kbd>W</kbd> push <kbd>A</kbd><kbd>D</kbd> steer / air-spin <kbd>S</kbd> brake <kbd>Space</kbd> ollie (hold &amp; release)<br><kbd>Z</kbd> flip <kbd>X</kbd> grab <kbd>C</kbd> grind rails / hook dragons<br><kbd>Q</kbd> Fus-Ro-Shred <kbd>E</kbd> Yol-Toor-Flip <kbd>R</kbd> Tiid-Klo-Ollie';
+const KBHELP='<kbd>W</kbd> push <kbd>S</kbd> brake <kbd>A</kbd><kbd>D</kbd> steer / air-spin <kbd>Space</kbd> ollie (hold &amp; release) · <kbd>Z</kbd> + direction flip · <kbd>X</kbd> + direction grab (hold to tweak) · <kbd>C</kbd> grind rails / hook dragons<br><kbd>Shift</kbd> + <kbd>Space</kbd> nollie · <kbd>V</kbd> revert on landing · tap <kbd>W</kbd><kbd>S</kbd> manual · <kbd>W</kbd><kbd>W</kbd> + <kbd>Space</kbd> boneless · <kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd> shouts · <kbd>Esc</kbd> pause';
 const TCHELP='Left stick: steer (◀ ▶) and push (▲) · JUMP (hold &amp; release) · FLIP / GRAB in the air · GRIND hooks rails &amp; dragons · FUS / YOL / TIID are Thu\'um Shouts';
 const KBGOAL='<b>1</b> Skate downhill (W) and hit gold ramps. <b>2</b> Press <b>C</b> near a dragon to leap onto its spine. <b>3</b> Balance with A / D and mash Z / X to drain its Will bar — tame all 3. Shouts (Q / E / R) unlock as you bank Gnar.';
 const PSGOAL='<b>1</b> Skate downhill (<kbd>L-Stick</kbd> ▲ / <kbd>R2</kbd>) and hit gold ramps. <b>2</b> Press <kbd>△</kbd> near a dragon to leap onto its spine. <b>3</b> Balance with the stick and mash <kbd>○</kbd> / <kbd>□</kbd> to drain its Will bar — tame all 3. Shouts (<kbd>R-Stick</kbd> ◀ ▲ ▶) unlock as you bank Gnar.';
@@ -253,7 +253,7 @@ function bank(){const c=G.combo;if(c.pts<=0){c.mult=1;c.list=[];return;}
  if(tot>150){say('BANKED +'+tot.toLocaleString()+' GNAR!',1.2);sfx(660,.2,'triangle',.06);sfx(990,.25,'triangle',.05);}c.pts=0;c.mult=1;c.list=[];c.timer=0;}
 function bail(why){if(P.bail>0)return;
  if(P.mount){P.mount.rider=false;P.vel.copy(P.mount.vel).multiplyScalar(.5);P.mount=null;}else P.vel.multiplyScalar(.5);
- P.bail=.7;P.grind=null;P.tumble=0;P.grounded=false;P.airT=0;P.spin=0;G.shake=.5;
+ P.bail=.7;P.man=null;P.grind=null;P.tumble=0;P.grounded=false;P.airT=0;P.spin=0;G.shake=.5;
  G.combo.pts=Math.floor(G.combo.pts*.4);G.combo.mult=Math.max(1,G.combo.mult>>1);G.combo.list=[];G.combo.timer=0;sfx(110,.35,'sawtooth',.09,-50);burst(P.pos,24,10,.8,1,1,1);say(why||'BAIL!',1.3);try{const p=[...navigator.getGamepads()].find(q=>q&&q.vibrationActuator);if(p)p.vibrationActuator.playEffect('dual-rumble',{duration:260,strongMagnitude:.9,weakMagnitude:.5});}catch(e){}}
 function drainWill(v){const d=P.mount;if(!d||d.tamed)return;d.will-=v/(d.hp*15000);
  if(d.will<=0){d.will=0;d.tamed=true;G.tamed++;G.score+=5000;G.bank+=5000;say(d.name.toUpperCase()+' TAMED! +5,000',2.6);sfx(200,.8,'sawtooth',.08,500);G.shake=.6;
@@ -270,9 +270,25 @@ function shout(n){if(G.meter<n||P.bail>0)return;G.meter-=n;G.shake=.5;
 const rings=[];function ring(p){const m=new THREE.Mesh(new THREE.RingGeometry(.6,1,48),new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.copy(p);m.position.y+=.3;scene.add(m);rings.push({m,t:0});}
 function knock(g){g.alive=false;g.down=0;G.score+=500;addTrick('Guard Launch',600);burst(new V3(g.x,H(g.x,g.z)+1,g.z),14,8,.6,1,.6,.5);}
 function respawn(){P.pos.copy(P.safe);P.pos.y=H(P.pos.x,P.pos.z)+1;P.vel.set(Math.sin(P.yaw)*5,0,Math.cos(P.yaw)*5);P.grounded=true;P.bail=0;P.grind=null;P.mount=null;}
+/* ---------- input axes / THPS-style tricks ---------- */
+P.tap=[];P.dirS=0;P.man=null;P.r2T=-9;P.revWin=0;P.gh=0;P.grabName=null;
+function trackDir(fy){const s=P.dirS;let n=s;if(fy<-.6)n=-1;else if(fy>.6)n=1;else if(Math.abs(fy)<.3)n=0;
+ if(n!==s){P.dirS=n;if(n!==0){P.tap.push({d:n,t:G.t});if(P.tap.length>4)P.tap.shift();}}}
+function tapsRecent(d,w){let c=0;for(const x of P.tap)if(x.d===d&&G.t-x.t<w)c++;return c;}
+function togglePause(){if(G.state!=='play')return;G.paused=!G.paused;say(G.paused?'PAUSED — Start / P to resume':'',G.paused?9999:0);}
+function startManual(nose,label,pts){if(P.man)return;P.man={bal:0,nose,t:0};P.tap.length=0;addTrick(label||(nose?'Nose Manual':'Manual'),pts||300);}
+function endManual(){P.man=null;}
+function doRevert(){addTrick('Revert',450);startManual(false,'Revert Manual',250);say('REVERT!',.6);sfx(300,.12,'triangle',.06,200);burst(P.pos,10,5,.6,1,1,1);}
+function flipName(A){const l=A.sx<-.4,r=A.sx>.4,u=A.fy<-.4,d=A.fy>.4;
+ if((l||r)&&(u||d))return ['Tre Flip',900];if(l)return ['Kickflip',550];if(r)return ['Heelflip',550];if(u)return ['Hardflip',700];if(d)return ['Inward Heelflip',700];return ['Varial Flip',500];}
+const GRABS=[['Indy Grab',650],['Sweet Roll Blunt',950],['Arrow to the Knee-Grab',850],['Dovah-Varial',1050],['Cheese Wheel 900',1250]];
+function grabName(A){const l=A.sx<-.4,r=A.sx>.4,u=A.fy<-.4,d=A.fy>.4;
+ if(l)return ['Melon Grab',650];if(r)return ['Indy Grab',650];if(d)return ['Tail Grab',750];if(u)return ['Nose Grab',750];
+ return GRABS[Math.floor(Math.random()*(P.vel.length()>16?GRABS.length:3))];}
 /* ---------- input axes ---------- */
-function axes(){const L=keys.a||keys.ArrowLeft,R=keys.d||keys.ArrowRight;
- return {steer:clamp((R?1:0)-(L?1:0)+stick.x+gpad.x+gpad.r1-gpad.l1,-1,1),push:!!(keys.w||keys.ArrowUp)||stick.y<-.3||gpad.y<-.35,brake:!!(keys.s||keys.ArrowDown)||stick.y>.55||gpad.y>.6};}
+function axes(){const L=keys.a||keys.ArrowLeft,R=keys.d||keys.ArrowRight,U=keys.w||keys.ArrowUp,D=keys.s||keys.ArrowDown;
+ const sx=clamp((R?1:0)-(L?1:0)+stick.x+gpad.x,-1,1),fy=clamp((D?1:0)-(U?1:0)+stick.y+gpad.y,-1,1);trackDir(fy);
+ return {sx,fy,steer:clamp(sx+gpad.r1-gpad.l1,-1,1),push:!!(keys.w||keys.ArrowUp)||stick.y<-.3||gpad.y<-.35,brake:!!(keys.s||keys.ArrowDown)||stick.y>.55||gpad.y>.6};}
 
 // ---- instanced grass blades around the player
 const GN=96,GC=.5,gBlades=GN*GN;
@@ -380,7 +396,7 @@ function riderPose(dt,A,spd){
 /* ---------- physics ---------- */
 const _nb=new V3(),GRAV=16,_f=new V3(),_ft=new V3(),_lat=new V3(),_hv=new V3(),Yv=new V3(0,1,0);
 function land(hg){
- P.pos.y=hg;normalAt(P.pos.x,P.pos.z,P.nrm);
+ const bigAir=P.airT>.5;P.pos.y=hg;normalAt(P.pos.x,P.pos.z,P.nrm);
  const vn=P.vel.dot(P.nrm);_hv.set(P.vel.x,0,P.vel.z);const hs=_hv.length();
  _f.set(Math.sin(P.yaw),0,Math.cos(P.yaw));
  const along=hs>3?_f.dot(_hv)/hs:1;
@@ -393,7 +409,8 @@ function land(hg){
   if(P.airT>1.1)addTrick('Big Air',Math.round(P.airT*500));
   G.combo.timer=2.2;sfx(180,.1,'triangle',.07);burst(P.pos,12,6,.6,1,1,1);
  }
- P.spin=0;P.trick=0;P.grab=0;
+ P.spin=0;P.trick=0;P.grab=0;P.gh=0;P.grabName=null;
+ if(G.t-P.r2T<.25&&bigAir)doRevert();else P.revWin=bigAir?G.t+.25:0;
 }
 function moveStep(dt,A){
  const sp=!!keys[' '];
@@ -401,29 +418,45 @@ function moveStep(dt,A){
   P.airT=0;const n=P.nrm,speed=P.vel.length();
   P.yaw-=A.steer*clamp(2.5-speed*.055,.8,2.5)*dt*(A.brake?1.4:1);
   _f.set(Math.sin(P.yaw),0,Math.cos(P.yaw));_ft.copy(_f).addScaledVector(n,-_f.dot(n)).normalize();_lat.crossVectors(n,_ft);
-  {const vf=P.vel.dot(_ft);if(A.push&&vf<30+(G.perk||0)*2)P.vel.addScaledVector(_ft,(16+(G.perk||0)*2)*dt);else if(!A.brake&&vf<13)P.vel.addScaledVector(_ft,9*dt);}
-  if(A.brake)P.vel.multiplyScalar(Math.exp(-2.2*dt));
+  if(pressed.r2)P.r2T=G.t;
+  if(pressed.r2&&G.t<P.revWin){P.revWin=0;doRevert();}
+  if(!P.man&&speed>4&&P.tap.length>=2){const a=P.tap[P.tap.length-2],b=P.tap[P.tap.length-1];
+   if(a.d!==b.d&&b.t-a.t<.45&&G.t-b.t<.25)startManual(a.d===1);}
+  if(P.man){const m=P.man;m.t+=dt;
+   m.bal+=((Math.sin(G.t*2.7)*.8+Math.sin(G.t*6.1)*.4)*1.1+m.bal*1.3+A.fy*2.4)*dt;
+   const c=G.combo;c.pts+=(m.nose?260:300)*dt*(G.flame>0?2:1);c.timer=2.2;
+   if(Math.abs(m.bal)>1.1){bail('Lost the manual!');return;}
+   if(speed<2.5){endManual();}
+  }
+  {const vf=P.vel.dot(_ft);if(!P.man&&A.push&&vf<30+(G.perk||0)*2)P.vel.addScaledVector(_ft,(16+(G.perk||0)*2)*dt);else if(!P.man&&!A.brake&&vf<13)P.vel.addScaledVector(_ft,9*dt);}
+  if(A.brake&&!P.man)P.vel.multiplyScalar(Math.exp(-2.2*dt));
   const vl=P.vel.dot(_lat);P.vel.addScaledVector(_lat,-vl*Math.min(1,(A.brake?2.5:7)*dt));
   P.vel.multiplyScalar(Math.exp(-(P.pos.y>58?.32:.07)*dt));
   if(P.kick&&G.t-P.kickT<.1&&speed<17)P.vel.addScaledVector(_ft,45*dt);
   if(sp)P.charge=Math.min(1,P.charge+dt/.55);
-  if(!sp&&P.wasSpace||(pressed.z||pressed.x)){
-   P.vel.addScaledVector(n,(pressed.z||pressed.x)&&P.charge<.05?5.5:7+P.charge*7);P.grounded=false;P.airT=0;P.spin=0;P.charge=0;sfx(380,.15,'square',.04,200);
+  if(!sp&&P.wasSpace){
+   let extra=0,nm=null,np=0;
+   if(tapsRecent(-1,.5)>=2){nm='Boneless';np=650;extra=2.5;}
+   else if(tapsRecent(-1,.5)===1&&P.charge<.3){nm='No Comply';np=400;extra=.4;}
+   else if(keys.l2){nm='Nollie';np=350;}
+   P.vel.addScaledVector(n,7+P.charge*7+extra);P.grounded=false;P.airT=0;P.spin=0;P.charge=0;P.man=null;P.tap.length=0;sfx(380,.15,'square',.04,200);
+   if(nm)addTrick(nm,np);
   }
   if(speed>10&&P.grounded&&Math.random()<.9){const bx=-Math.sin(P.yaw),bz=-Math.cos(P.yaw);emit({x:P.pos.x+bx*.9,y:P.pos.y+.15,z:P.pos.z+bz*.9},bx*2+(Math.random()-.5)*3,1+Math.random()*2.2,bz*2+(Math.random()-.5)*3,.8,.95,.97,1);}
   if(speed>6&&Math.random()<.8)emit(P.pos,(Math.random()-.5)*2,Math.random()*1.5,(Math.random()-.5)*2,.5,.9,.95,1);
  }else{
-  P.airT+=dt;const dy=-A.steer*6*dt;P.yaw+=dy;P.spin+=dy;P.vel.multiplyScalar(Math.exp(-.015*dt));
+  P.airT+=dt;P.man=null;const dy=-A.steer*6*dt;P.yaw+=dy;P.spin+=dy;P.vel.multiplyScalar(Math.exp(-.015*dt));
   if(P.trick>0)P.trick-=dt;if(P.grab>0)P.grab-=dt;
-  if(pressed.z&&P.trick<=0){P.trick=.55;addTrick(['Kickflip','Heelflip','Varial Flip'][Math.floor(Math.random()*3)],550);}
-  if(pressed.x&&P.grab<=0){P.grab=.6;const sp2=[['Indy Grab',650],['Sweet Roll Blunt',950],['Arrow to the Knee-Grab',850],['Dovah-Varial',1050],['Cheese Wheel 900',1250]];
-   const t=sp2[Math.floor(Math.random()*(P.vel.length()>16?sp2.length:3))];addTrick(t[0],t[1]);}
+  if(pressed.r2)P.r2T=G.t;
+  if(pressed.z&&P.trick<=0){P.trick=.55;const f=flipName(A);addTrick(f[0],f[1]);}
+  if(pressed.x&&P.grab<=0){P.grab=.6;const t=grabName(A);P.grabName=t[0];P.gh=0;P.tweaked=false;addTrick(t[0],t[1]);}
+  if(P.grabName){if(keys.x){P.grab=Math.max(P.grab,.15);P.gh+=dt;G.combo.pts+=180*dt;G.combo.timer=2.2;if(P.gh>.6&&!P.tweaked){P.tweaked=true;addTrick('Tweaked '+P.grabName,400);}}else{P.grabName=null;P.gh=0;}}
  }
  // rail / dragon hook
  if(pressed.c||(keys.c&&!P.grounded)){
   let hooked=false;
   for(const r of props.rails){const ab=r.b.clone().sub(r.a);const t=clamp(P.pos.clone().sub(r.a).dot(ab)/(r.len*r.len),0,1);const q=r.a.clone().addScaledVector(ab,t);
-   if(q.distanceTo(P.pos)<4.2){P.grind={rail:r,t,dir:P.vel.dot(ab)>=0?1:-1,sp:Math.max(P.vel.length(),8)};P.bal=0;P.grounded=false;P.vel.set(0,0,0);sfx(700,.1,'sawtooth',.05);hooked=true;break;}}
+   if(q.distanceTo(P.pos)<4.2){P.man=null;P.grind={rail:r,t,dir:P.vel.dot(ab)>=0?1:-1,sp:Math.max(P.vel.length(),8)};P.bal=0;P.grounded=false;P.vel.set(0,0,0);sfx(700,.1,'sawtooth',.05);hooked=true;break;}}
   if(!hooked&&pressed.c)tryMount();
  }
  P.vel.y-=GRAV*dt;P.pos.addScaledVector(P.vel,dt);
@@ -437,7 +470,7 @@ function moveStep(dt,A){
  P.wasSpace=sp;
 }
 function tryMount(){
- const R=G.tiid>0?36:28;let best=null,bd=1e9,bs=0;
+ P.man=null;const R=G.tiid>0?36:28;let best=null,bd=1e9,bs=0;
  for(const d of dragons){if(d.rider)continue;for(let s=-d.len*.4;s<=d.len*.4;s+=1.5){const q=backPoint(d,s,new V3()),dist=q.distanceTo(P.pos);if(dist<bd){bd=dist;best=d;bs=s;}}}
  if(best&&bd<R){P.mount=best;best.rider=true;P.s=bs;P.bal=0;P.vel.set(0,0,0);P.grounded=false;addTrick('Dragon Hook',1500);say('DRAGON-GRIND! Balance with '+(kbMode||touchOnly()?'A / D':'the stick'),1.6);sfx(160,.5,'sawtooth',.09,400);G.shake=.5;burst(P.pos,30,10,.8,1,.7,.3);}
  else say('Too far — skate toward the dragon, then press '+(kbMode||touchOnly()?'C':'△')+'!',1.4);
@@ -449,7 +482,8 @@ function grindStep(dt,A){
  const c=G.combo;c.pts+=350*dt*(G.flame>0?2:1);c.timer=2.2;
  emit(P.pos,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.4,1,.8,.3);
  if(Math.abs(P.bal)>1.3){P.grind=null;bail('Lost the grind!');return;}
- if(pressed.z||pressed.x){addTrick('Boardslide Pop',380);if(Math.abs(P.bal)>.5)P.bal*=.6;}
+ if(pressed.z){addTrick(A.sx<-.4?'Crooked Grind':A.sx>.4?'Nosegrind':'Boardslide Pop',420);if(Math.abs(P.bal)>.5)P.bal*=.6;}
+ if(pressed.x){addTrick(A.sx<-.4?'Smith Grind':A.sx>.4?'Feeble Grind':'50-50 Grab',420);if(Math.abs(P.bal)>.5)P.bal*=.6;}
  if(pressed[' ']||g.t<=0||g.t>=1){addTrick('Rail Grind',800);P.vel.addScaledVector(Yv,8);P.grind=null;P.grounded=false;P.airT=0;P.spin=0;}
 }
 function mountStep(dt,A){
@@ -515,6 +549,7 @@ function visuals(dt,A){
  qT.setFromUnitVectors(Yv,P.tilt);qY.setFromAxisAngle(Yv,P.yaw);boardG.quaternion.copy(qT).multiply(qY);
  if(P.bail>0){boardG.rotateX(P.tumble);boardG.rotateZ(P.tumble*.6);}
  else if(!P.grounded&&!P.mount&&!P.grind){const pitch=clamp(Math.atan2(P.vel.y,Math.hypot(P.vel.x,P.vel.z)),-.6,.6);P.pitch=lerp(P.pitch,pitch,1-Math.exp(-dt*6));boardG.rotateX(-P.pitch*.6);}
+ else if(P.man){P.pitch=lerp(P.pitch,P.man.nose?.3:-.3,1-Math.exp(-dt*10));boardG.rotateX(P.pitch);}
  deck.rotation.z=window.__flip!=null?window.__flip:(P.trick>0?(1-P.trick/.55)*Math.PI*2:0);
  const posing=!(P.bail>0||P.mount);
  if(!posing){charG.rotation.set(0,0,0);charG.position.y=.15;char.rotation.y=Math.PI/2;}
@@ -546,8 +581,8 @@ function updHUD(){
  const c=G.combo;hud.cl.textContent=c.list.slice(-3).join(' + ');hud.cp.textContent=c.pts>0?Math.round(c.pts).toLocaleString()+' × '+c.mult+(G.flame>0?' 🔥':''):'';
  const spd=P.vel.length(),disp=Math.round(clamp(spd*3.4,0,150));hud.spd.textContent=disp;hud.bar.style.width=Math.min(100,disp/1.5)+'%';
  hud.segs.forEach((s,i)=>s.classList.toggle('on',i<G.meter));
- const riding=P.mount||P.grind;hud.bal.style.display=riding?'block':'none';
- if(riding){hud.balp.style.left=(50+clamp(P.bal/1.3,-1,1)*50)+'%';hud.balp.style.background=Math.abs(P.bal)>.9?'#f55':'#fff';hud.bl.textContent=(P.mount?'SPINE':'RAIL')+' BALANCE — A / D to stay centred';}
+ const riding=P.mount||P.grind||P.man;hud.bal.style.display=riding?'block':'none';
+ if(riding){const bv=P.man?P.man.bal/1.1:P.bal/1.3;hud.balp.style.left=(50+clamp(bv,-1,1)*50)+'%';hud.balp.style.background=Math.abs(bv)>.7?'#f55':'#fff';hud.bl.textContent=P.man?(P.man.nose?'NOSE MANUAL':'MANUAL')+' — tap ↑ / ↓ to balance':(P.mount?'SPINE':'RAIL')+' BALANCE — A / D to stay centred';}
  hud.will.style.display=P.mount?'block':'none';if(P.mount){hud.dn.textContent=P.mount.name+(P.mount.tamed?' (tamed)':'');hud.wbar.style.width=(P.mount.will*100)+'%';}
  // nearest poi + dragon
  let bp=null,bd=1e9;for(const p of props.pois){const d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z);if(d<bd){bd=d;bp=p;}}
@@ -563,8 +598,9 @@ function updHUD(){
 const clock=new THREE.Clock();let sunT=0;
 function frame(){
  const dtReal=Math.min(.05,clock.getDelta());G.rdt=dtReal;const ts=G.tiid>0?.5:1,dt=dtReal*ts;
- pollPad();const A=axes();
- if(G.state==='play'){
+ pollPad();if(pressed.pause)togglePause();const A=axes();
+ if(G.state==='play'&&G.paused){/* paused */}
+ else if(G.state==='play'){
   step(dt,dtReal);
   if(windG){const sp=P.vel.length();windG.gain.value=Math.min(.12,sp*.004);rollG2.gain.value=P.grounded&&P.bail<=0&&!P.grind?Math.min(.07,sp*.003):0;}
  }else{ // title: slow orbit
@@ -573,7 +609,7 @@ function frame(){
   const h=H(P.pos.x,P.pos.z);P.pos.y=h+.2;
  }
  visuals(dtReal,A);updateGrass(dtReal,P.pos.x,P.pos.z);
- if(G.state==='play')camStep(dt,dtReal);else{const a=5.4+Math.sin(G.t*.15)*.45,rr=8;cam.position.set(P.pos.x+Math.sin(a)*rr,P.pos.y+2.4,P.pos.z+Math.cos(a)*rr);cam.lookAt(P.pos.x,P.pos.y+1.5,P.pos.z);cam.fov=48;cam.updateProjectionMatrix();}
+ if(G.state==='play'){if(!G.paused)camStep(dt,dtReal);}else{const a=5.4+Math.sin(G.t*.15)*.45,rr=8;cam.position.set(P.pos.x+Math.sin(a)*rr,P.pos.y+2.4,P.pos.z+Math.cos(a)*rr);cam.lookAt(P.pos.x,P.pos.y+1.5,P.pos.z);cam.fov=48;cam.updateProjectionMatrix();}
  blob.position.set(P.pos.x,H(P.pos.x,P.pos.z)+.06,P.pos.z);blob.visible=!P.mount;blob.material.opacity=clamp(1-(P.pos.y-H(P.pos.x,P.pos.z))/8,.15,1);
  if(window.__scarf)window.__scarf.rotation.x=.5+Math.sin(G.t*9)*.15+Math.min(.9,P.vel.length()*.03);
  updParticles(dtReal);props.updateSnow(dtReal,cam);W.updateWater(dtReal);
