@@ -103,26 +103,26 @@ export async function buildWorld(scene,renderer,tex){
  mat.userData.rock=rock;mat.userData.snow=snow;
  mat.onBeforeCompile=sh=>{
   sh.uniforms.tRock={value:rock};sh.uniforms.tSnow={value:snow};sh.uniforms.uT=W.uT;
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;')
-   .replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.)).xyz;vWN=normalize(mat3(modelMatrix)*normal);');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;uniform sampler2D tRock;uniform sampler2D tSnow;uniform float uT;')
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;varying vec4 vA;varying vec4 vB;uniform sampler2D tRock;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.)).xyz;vWN=normalize(mat3(modelMatrix)*normal);\nvec2 tuv=uv;vA=vec4(texture2D(tRock,tuv*.012).r,texture2D(tRock,tuv*.0045+.1).r,texture2D(tRock,tuv*.009+.3).r,texture2D(tRock,tuv*.03+.5).r);vB=vec4(texture2D(tRock,tuv*.06+.7).r,texture2D(tRock,tuv*.02).r,texture2D(tRock,tuv*.08).r,texture2D(tRock,tuv*.03).r);');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;varying vec4 vA;varying vec4 vB;uniform sampler2D tRock;uniform sampler2D tSnow;uniform float uT;')
    .replace('#include <map_fragment>',`
    vec4 gr=texture2D(map,vMapUv);vec4 gr2=texture2D(map,vMapUv*.23+.37);
-   float mac=texture2D(tRock,vMapUv*.012).r;
+   float mac=vA.x;
    vec3 grass=gr.rgb*gr2.rgb*2.2*mix(vec3(.5,.6,.4),vec3(.74,.68,.46),smoothstep(.4,.7,mac));
-   grass*=mix(vec3(.78,.86,.7),vec3(1.12,1.08,.9),texture2D(tRock,vMapUv*.0045+.1).r);
-   float dirt=smoothstep(.6,.72,texture2D(tRock,vMapUv*.009+.3).r);grass=mix(grass,vec3(.40,.33,.21)*(.8+gr.r*.6),dirt*.75);
+   grass*=mix(vec3(.78,.86,.7),vec3(1.12,1.08,.9),vA.y);
+   float dirt=smoothstep(.6,.72,vA.z);grass=mix(grass,vec3(.40,.33,.21)*(.8+gr.r*.6),dirt*.75);
    vec3 fq=texture2D(tRock,vMapUv*2.7).rgb;float fl=step(.965,fq.g)*step(.45,mac)*(1.-dirt);grass=mix(grass,mix(vec3(.95,.85,.3),vec3(.95,.95,.9),step(.5,fq.b)),fl*.9);
    vec3 rk=texture2D(tRock,vMapUv*.5).rgb*(.6+.5*texture2D(tRock,vMapUv*.05).rgb);
-   vec3 sn=texture2D(tSnow,vMapUv*.6).rgb;float snowPatch=smoothstep(.55,.75,texture2D(tRock,vMapUv*.03+.5).r)*smoothstep(2.,26.,vWP.y);
-   float slope=1.-clamp(vWN.y,0.,1.);float nz0=texture2D(tRock,vMapUv*.06+.7).r;
-   float hgt=vWP.y+(texture2D(tRock,vMapUv*.02).r-.5)*28.;
+   vec3 sn=texture2D(tSnow,vMapUv*.6).rgb;float snowPatch=smoothstep(.55,.75,vA.w)*smoothstep(2.,26.,vWP.y);
+   float slope=1.-clamp(vWN.y,0.,1.);float nz0=vB.x;
+   float hgt=vWP.y+(vB.y-.5)*28.;
    float wRock=smoothstep(.11,.28,slope);
    float wSnow=smoothstep(62.,92.,hgt)*(1.-smoothstep(.22,.5,slope))*smoothstep(.15,.55,nz0);
    float wDry=smoothstep(-2.,3.,-hgt+5.0)*0.0;
-   float nz=texture2D(tRock,vMapUv*.08).r;
+   float nz=vB.z;
    rk*=.78+.28*sin(vWP.y*.55+nz*5.)*.5+.16*nz;
-   rk=mix(rk,rk*vec3(1.08,.98,.88),smoothstep(.4,.7,texture2D(tRock,vMapUv*.03).r));
+   rk=mix(rk,rk*vec3(1.08,.98,.88),smoothstep(.4,.7,vB.w));
    wRock=clamp(wRock+smoothstep(30.,70.,vWP.y)*smoothstep(.04,.2,slope)*.8,0.,1.);
    vec3 col=mix(grass,rk,wRock);col=mix(col,sn,max(wSnow,snowPatch*.8*(1.-wRock)));
    col=mix(col,vec3(.34,.30,.24)*(.7+.5*gr.r),smoothstep(-.5,-3.,vWP.y));

@@ -53,6 +53,7 @@ export function buildProps(scene,tex,dragonPaths){
  // --- rails
  const railMat=new THREE.MeshStandardMaterial({color:0x8a8f96,metalness:.8,roughness:.35});
  const postMat=new THREE.MeshStandardMaterial({color:0x3a2c1e,roughness:.9});
+ const nR0=scene.children.length;
  for(let i=0;i<36;i++){
   const a=rnd()*6.283,r=rr(25,400),x=Math.cos(a)*r,z=Math.sin(a)*r,yaw=rnd()*6.283,L=rr(10,18);
   if(Ht(x,z)<WATER_Y+2||!free(x,z,22))continue;used.push([x,z]);
@@ -64,6 +65,7 @@ export function buildProps(scene,tex,dragonPaths){
    const p=new THREE.Mesh(new THREE.BoxGeometry(.2,top-gy+.4,.2),postMat);p.position.set(px,(top+gy-.4)/2,pz);p.castShadow=false;scene.add(p);}
   out.rails.push({a:A,b:B,len});
  }
+ mergeStatic(scene.children.slice(nR0),200);
  // --- trees
  const cone=(r,h,y)=>{const g=new THREE.ConeGeometry(r,h,7,1);g.translate(0,y+h/2,0);return g;};
  const parts=[];const trunk=new THREE.CylinderGeometry(.25,.35,2.2,6);trunk.translate(0,1.1,0);
@@ -82,10 +84,21 @@ export function buildProps(scene,tex,dragonPaths){
   if(used.some(u=>Math.hypot(u[0]-x,u[1]-z)<14))continue;
   T.push([x,h,z,rr(.8,1.5),rnd()*6.28]);addObst(x,z,.7*rr(.8,1.9));
  }
-/* split big instanced sets into spatial tiles so view + shadow frustum culling can skip far tiles */
+/* merge static meshes sharing a material (per spatial cell) into one draw call */
+ function mergeStatic(list,cell){cell=cell||1e9;const meshes=[];list.forEach(o=>{o.updateMatrixWorld(true);o.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&!m.isSkinnedMesh&&!Array.isArray(m.material))meshes.push(m);});});
+  const groups=new Map();
+  for(const m of meshes){const p=m.matrixWorld.elements,k=m.material.uuid+(m.castShadow?'c':'-')+(m.receiveShadow?'r':'-')+Math.floor(p[12]/cell)+','+Math.floor(p[14]/cell);let a=groups.get(k);if(!a)groups.set(k,a=[]);a.push(m);}
+  for(const ms of groups.values()){
+   const hasUV=ms.every(m=>m.geometry.attributes.uv);
+   const geos=ms.map(m=>{let g=m.geometry.clone();if(g.index)g=g.toNonIndexed();for(const n of Object.keys(g.attributes))if(n!=='position'&&n!=='normal'&&!(n==='uv'&&hasUV))g.deleteAttribute(n);if(!g.attributes.normal)g.computeVertexNormals();g.applyMatrix4(m.matrixWorld);return g;});
+   let mg=null;try{mg=BGU.mergeGeometries(geos);}catch(e){}if(!mg)continue;
+   const f=ms[0],nm=new THREE.Mesh(mg,f.material);nm.castShadow=f.castShadow;nm.receiveShadow=f.receiveShadow;
+   ms.forEach(m=>{if(m.parent)m.parent.remove(m);});scene.add(nm);}
+  list.forEach(o=>{if(!o.isMesh&&o.parent===scene&&o.children.length===0)scene.remove(o);});}
+ /* split big instanced sets into spatial tiles so view + shadow frustum culling can skip far tiles */
  function splitInstanced(src,cell){const g=new Map(),m=new THREE.Matrix4(),c=new THREE.Color();
   for(let i=0;i<src.count;i++){src.getMatrixAt(i,m);const k=Math.floor(m.elements[12]/cell)+','+Math.floor(m.elements[14]/cell);let a=g.get(k);if(!a)g.set(k,a=[]);a.push(i);}
-  for(const idx of g.values()){const im=new THREE.InstancedMesh(src.geometry,src.material,idx.length);im.castShadow=src.castShadow;im.receiveShadow=src.receiveShadow;im.userData.noRefl=true;
+  for(const idx of g.values()){const im=new THREE.InstancedMesh(src.geometry,src.material,idx.length);im.castShadow=src.castShadow;im.receiveShadow=src.receiveShadow;im.userData.noRefl=true;im.matrixAutoUpdate=false;im.updateMatrix();
    idx.forEach((i,j)=>{src.getMatrixAt(i,m);im.setMatrixAt(j,m);if(src.instanceColor){src.getColorAt(i,c);im.setColorAt(j,c);}});scene.add(im);}}
  const trees=new THREE.InstancedMesh(treeGeo,treeMat,T.length);trees.castShadow=true;trees.receiveShadow=true;
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new Vector3();
@@ -114,7 +127,8 @@ export function buildProps(scene,tex,dragonPaths){
  const [VX,VZ]=findSite(110,300,-.5);out.pois.push({name:'Whiterun Hold',x:VX,z:VZ});
  const thatch=new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1});
  const winM=new THREE.MeshBasicMaterial({color:0xffb45a}),doorM=new THREE.MeshStandardMaterial({color:0x2a1c12,roughness:.9}),snowM=new THREE.MeshStandardMaterial({color:0xeef3f8,roughness:.95});
- const cabinPos=[];
+ const cabinPos=[];const nV0=scene.children.length;
+ const TM=new THREE.MeshStandardMaterial({color:0x2b1d12,roughness:.9}),FM=new THREE.MeshStandardMaterial({color:0x8a7355,roughness:.95}),BM=new THREE.MeshStandardMaterial({color:0x6b4a2a,roughness:.9});
  for(let i=0;i<8;i++){
   const a=i/8*6.283+.3,r=rr(15,30),x=VX+Math.cos(a)*r,z=VZ+Math.sin(a)*r,y=Ht(x,z);const w=rr(6.5,8.5),d=rr(5.5,7),h=3.0;
   const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=Math.atan2(VX-x,VZ-z)+(rnd()-.5)*.5;
@@ -131,20 +145,21 @@ export function buildProps(scene,tex,dragonPaths){
   const win1=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.1),winM);win1.position.set(-w/2+1.2,2.5,d/2+.04);const win2=win1.clone();win2.position.x=w/2-1.2;
   const chim=new THREE.Mesh(new THREE.BoxGeometry(.9,2.4,.9),stoneM);chim.position.set(w/2-1.2,h+2.2,0);
   [body,found,chim].forEach(o=>{o.castShadow=o.receiveShadow=true;});
-  {const tm=new THREE.MeshStandardMaterial({color:0x2b1d12,roughness:.9});
+  {const tm=TM;
    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>{const pt=new THREE.Mesh(new THREE.BoxGeometry(.28,h,.28),tm);pt.position.set(sx*w/2,h/2+.6,sz*d/2);g.add(pt);});
    [.35,.7].forEach(f=>{const bd=new THREE.Mesh(new THREE.BoxGeometry(w+.1,.2,d+.1),tm);bd.position.y=.6+h*f;g.add(bd);});
    const rc=new THREE.Mesh(new THREE.BoxGeometry(w+1.6,.2,.34),tm);rc.position.y=h+.6+rise+.1;g.add(rc);
    out.chimneys.push({x:x+Math.sin(g.rotation.y+Math.PI/2)*(w/2-1.2),z:z+Math.cos(g.rotation.y+Math.PI/2)*(w/2-1.2),y:y+h+4.6});
    // picket fence segment
-   const fm=new THREE.MeshStandardMaterial({color:0x8a7355,roughness:.95});const fa=g.rotation.y+Math.PI/2;
+   const fm=FM;const fa=g.rotation.y+Math.PI/2;
    for(let k=-3;k<=3;k++){const fx=x+Math.sin(g.rotation.y)*(d/2+5.5)+Math.sin(fa)*k*.9,fz=z+Math.cos(g.rotation.y)*(d/2+5.5)+Math.cos(fa)*k*.9;const pk=new THREE.Mesh(new THREE.BoxGeometry(.12,1.1,.08),fm);pk.position.set(fx,Ht(fx,fz)+.55,fz);pk.rotation.y=fa;scene.add(pk);}}
   g.add(found,body,door,win1,win2,chim);scene.add(g);cabinPos.push([x+Math.sin(g.rotation.y)*(d/2+1.5),z+Math.cos(g.rotation.y)*(d/2+1.5)]);addObst(x,z,Math.max(w,d)*.62);
-  {const bm=new THREE.MeshStandardMaterial({color:0x6b4a2a,roughness:.9});for(let k=0;k<2;k++){const bx=x+Math.sin(g.rotation.y+1.2)*(w/2+1)+k*.9,bz=z+Math.cos(g.rotation.y+1.2)*(d/2+.5);const by=Ht(bx,bz);const b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.38,.8,10),bm);b.position.set(bx,by+.4,bz);b.castShadow=true;scene.add(b);}}
+  {const bm=BM;for(let k=0;k<2;k++){const bx=x+Math.sin(g.rotation.y+1.2)*(w/2+1)+k*.9,bz=z+Math.cos(g.rotation.y+1.2)*(d/2+.5);const by=Ht(bx,bz);const b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.38,.8,10),bm);b.position.set(bx,by+.4,bz);b.castShadow=true;scene.add(b);}}
   // lantern post
   const lp=new THREE.Mesh(new THREE.CylinderGeometry(.08,.1,2.4,6),postMat);const lx=x+Math.sin(g.rotation.y)*(d/2+3),lz=z+Math.cos(g.rotation.y)*(d/2+3);lp.position.set(lx,Ht(lx,lz)+1.2,lz);scene.add(lp);
   const lamp=new THREE.Mesh(new THREE.SphereGeometry(.22,8,8),winM);lamp.position.set(lx,Ht(lx,lz)+2.5,lz);scene.add(lamp);
  }
+ mergeStatic(scene.children.slice(nV0));
 
  // dirt paths from cabins to the village centre
  {const pm=new THREE.MeshStandardMaterial({color:0x5b4a33,roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -154,9 +169,11 @@ export function buildProps(scene,tex,dragonPaths){
   cabinPos.forEach(c=>ribbon(c[0],c[1],VX,VZ,2.2));}
  // --- ruins "Bleak Falls Barrow"
  let [BX,BZ]=findSite(200,420,3.7);if(Math.hypot(BX-VX,BZ-VZ)<150)[BX,BZ]=findSite(300,520,2.2);out.pois.push({name:'Bleak Falls Barrow',x:BX,z:BZ});
+ const nB0=scene.children.length;
  for(let i=0;i<10;i++){const a=i/10*6.283,x=BX+Math.cos(a)*18,z=BZ+Math.sin(a)*18,y=Ht(x,z);
   const hgt=rr(6,9);const p=new THREE.Mesh(new THREE.CylinderGeometry(.9,1.1,hgt,10),stoneM);p.position.set(x,y+hgt/2-.5,z);p.castShadow=p.receiveShadow=true;scene.add(p);addObst(x,z,1.1);
   if(i%2===0){const a2=(i+1)/10*6.283,x2=BX+Math.cos(a2)*18,z2=BZ+Math.sin(a2)*18;const lin=new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x2-x,z2-z)+1.4,1.1,1.6),stoneM);lin.position.set((x+x2)/2,y+hgt-.2,(z+z2)/2);lin.rotation.y=-Math.atan2(z2-z,x2-x);lin.castShadow=true;scene.add(lin);}}
+ mergeStatic(scene.children.slice(nB0));
  place(BX+30,BZ+4,9,7,3.2,5);
  // --- College tower
  const [CX,CZ]=findSite(380,560,-1.6);out.pois.push({name:'College of Winterhold',x:CX,z:CZ});

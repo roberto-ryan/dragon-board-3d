@@ -59,7 +59,7 @@ if(isTouch){
 const KBHELP='<kbd>W</kbd> push <kbd>S</kbd> brake <kbd>A</kbd><kbd>D</kbd> steer / air-spin <kbd>Space</kbd> ollie (hold &amp; release) · <kbd>Z</kbd> + direction flip · <kbd>X</kbd> + direction grab (hold to tweak) · <kbd>C</kbd> grind rails / hook dragons<br><kbd>Shift</kbd> + <kbd>Space</kbd> nollie · <kbd>V</kbd> revert on landing · tap <kbd>W</kbd><kbd>S</kbd> manual · <kbd>W</kbd><kbd>W</kbd> + <kbd>Space</kbd> boneless · <kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd> shouts · <kbd>Esc</kbd> pause';
 const TCHELP='Left stick: steer (◀ ▶) and push (▲) · JUMP (hold &amp; release) · FLIP / GRAB in the air · GRIND hooks rails &amp; dragons · FUS / YOL / TIID are Thu\'um Shouts';
 const KBGOAL='<b>1</b> Skate downhill (W) and hit gold ramps. <b>2</b> Press <b>C</b> near a dragon to leap onto its spine. <b>3</b> Balance with A / D and mash Z / X to drain its Will bar — tame all 3. Shouts (Q / E / R) unlock as you bank Gnar.';
-const PSGOAL='<b>1</b> Skate downhill (<kbd>L-Stick</kbd> ▲ / <kbd>R2</kbd>) and hit gold ramps. <b>2</b> Press <kbd>△</kbd> near a dragon to leap onto its spine. <b>3</b> Balance with the stick and mash <kbd>○</kbd> / <kbd>□</kbd> to drain its Will bar — tame all 3. Shouts (<kbd>R-Stick</kbd> ◀ ▲ ▶) unlock as you bank Gnar.';
+const PSGOAL='<b>1</b> Skate downhill (<kbd>L-Stick</kbd> ▲) and hit gold ramps. <b>2</b> Press <kbd>△</kbd> near a dragon to leap onto its spine. <b>3</b> Balance with the stick and mash <kbd>○</kbd> / <kbd>□</kbd> to drain its Will bar — tame all 3. Shouts (<kbd>R-Stick</kbd> ◀ ▲ ▶) unlock as you bank Gnar.';
 const touchOnly=()=>isTouch&&!gpad.on;
 function refreshHelp(){const t=touchOnly();$('ctl').innerHTML=t?TCHELP:kbMode?KBHELP:GPHELP;$('goal').innerHTML=(t||kbMode)?KBGOAL:PSGOAL;}
 refreshHelp();
@@ -69,10 +69,10 @@ const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'
 const PR_MAX=Math.min(isTouch?1.5:1.5,devicePixelRatio||1);let prScale=1;renderer.setPixelRatio(PR_MAX);renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;
 const scene=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.3,6000);
+const cam=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.3,1800);
 let composer=null,gradePass=null;
 function initPost(){try{composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,cam));
- const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),.32,.5,.86);composer.addPass(bloom);
+ const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),.32,.5,.86);{const bs=bloom.setSize.bind(bloom);bloom.setSize=(w,h)=>bs(w*.5,h*.5);}composer.addPass(bloom);
  composer.addPass(new OutputPass());
  gradePass=new ShaderPass({uniforms:{tDiffuse:{value:null},uT:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`uniform sampler2D tDiffuse;uniform float uT;varying vec2 vUv;
@@ -84,20 +84,23 @@ function initPost(){try{composer=new EffectComposer(renderer);composer.addPass(n
    c=mix(c,smoothstep(0.,1.,c),.2);c=pow(max(c,0.),vec3(.96))+.008;                           // contrast
    float vg=smoothstep(.95,.35,length(vUv-.5)*1.25);c*=mix(.9,1.,vg);c+=.012;c+=(h(vUv*1000.)-.5)*.026;                 // grain
    gl_FragColor=vec4(max(c,0.),1.);}`});
- composer.addPass(gradePass);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);bloom.setSize(innerWidth/2,innerHeight/2);window.__bloom=bloom;}catch(e){console.error('post',e);composer=null;}}
-/* adaptive resolution: keep the frame time near the display refresh interval */
-let refreshMs=16.7;{let n=0,t0=0;const probe=t=>{if(n===0)t0=t;else if(n>=30){refreshMs=clamp((t-t0)/30,6.5,34);return;}n++;requestAnimationFrame(probe);};requestAnimationFrame(probe);}
-function applySize(){const pr=PR_MAX*prScale;renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);
- if(composer){composer.setPixelRatio(pr);composer.setSize(innerWidth,innerHeight);if(window.__bloom)window.__bloom.setSize(innerWidth/2,innerHeight/2);}}
-const ft={avg:0,t:0,last:performance.now(),good:0,cool:0};
+ composer.addPass(gradePass);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}catch(e){console.error('post',e);composer=null;}}
+/* adaptive resolution: hold ~60 fps by trading pixel ratio. Targets are fixed (not display-derived) so a stalled startup can't skew them. */
+let curPR=PR_MAX;
+function applySize(full){const pr=PR_MAX*prScale;
+ if(Math.abs(pr-curPR)>1e-3){curPR=pr;renderer.setPixelRatio(pr);if(composer)composer.setPixelRatio(pr);}
+ if(full){renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight);}}
+const ft={avg:0,t:0,pt:0,last:performance.now(),good:0,cool:0,need:10,ceil:1,upAt:-1e9};
 function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>250||G.state!=='play'||G.paused)return;
+ ft.pt+=d;if(ft.pt<1500)return; /* skip first-use shader compiles */
  ft.avg=ft.avg?ft.avg+(d-ft.avg)*.12:d;ft.t+=d;if(ft.cool>0)ft.cool-=d;if(ft.t<500||ft.cool>0)return;ft.t=0;
  let s=prScale;
- if(ft.avg>refreshMs*1.22){s=Math.max(.55,prScale-(ft.avg>refreshMs*1.8?.2:.1));ft.good=0;}
- else if(ft.avg<refreshMs*1.1){ft.good++;if(ft.good>=10&&prScale<1){s=Math.min(1,prScale+.1);ft.good=0;}}
+ if(ft.avg>20.5){s=Math.max(.55,prScale-(ft.avg>30?.2:.1));ft.good=0;
+  if(n-ft.upAt<12000){ft.ceil=Math.min(ft.ceil,s);ft.need=Math.min(ft.need*2,160);}}
+ else if(ft.avg<18.3){ft.good++;if(ft.good>=ft.need&&prScale<ft.ceil-.001){s=Math.min(ft.ceil,prScale+.1);ft.good=0;ft.upAt=n;}}
  else ft.good=0;
- if(Math.abs(s-prScale)<.01)return;prScale=s;ft.avg=0;ft.cool=1500;applySize();}
-addEventListener('resize',()=>{applySize();cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();});
+ if(Math.abs(s-prScale)<.01)return;prScale=s;ft.avg=0;ft.cool=1500;applySize(false);}
+let _rz=0;addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();clearTimeout(_rz);_rz=setTimeout(()=>{ft.ceil=1;ft.need=10;applySize(true);},120);});
 /* ---------- assets ---------- */
 const lm=new THREE.LoadingManager();
 lm.onProgress=(u,i,t)=>{$('load').textContent=`Loading assets… ${i}/${t}`;};
@@ -279,8 +282,10 @@ function respawn(){P.pos.copy(P.safe);P.pos.y=H(P.pos.x,P.pos.z)+1;P.vel.set(Mat
 /* ---------- input axes / THPS-style tricks ---------- */
 P.tap=[];P.dirS=0;P.man=null;P.r2T=-9;P.revWin=0;P.gh=0;P.grabName=null;
 function trackDir(fy){const s=P.dirS;let n=s;if(fy<-.6)n=-1;else if(fy>.6)n=1;else if(Math.abs(fy)<.3)n=0;
- if(n!==s){P.dirS=n;if(n!==0){P.tap.push({d:n,t:G.t});if(P.tap.length>4)P.tap.shift();}}}
-function tapsRecent(d,w){let c=0;for(const x of P.tap)if(x.d===d&&G.t-x.t<w)c++;return c;}
+ if(n!==s){P.dirS=n;if(s!==0&&P.tap.length){const l=P.tap[P.tap.length-1];if(l.d===s&&l.rel===undefined)l.rel=G.t;}
+  if(n!==0){P.tap.push({d:n,t:G.t});if(P.tap.length>4)P.tap.shift();}}}
+/* a 'tap' is a press that was released within .3s (holding to push/brake doesn't count) */
+function quickTaps(d,w){let c=0;for(const x of P.tap)if(x.d===d&&G.t-x.t<w&&x.rel!==undefined&&x.rel-x.t<.3)c++;return c;}
 function togglePause(){if(G.state!=='play')return;G.paused=!G.paused;say(G.paused?'PAUSED — Start / P to resume':'',G.paused?9999:0);}
 function startManual(nose,label,pts){if(P.man)return;P.man={bal:0,nose,t:0};P.tap.length=0;addTrick(label||(nose?'Nose Manual':'Manual'),pts||300);}
 function endManual(){P.man=null;}
@@ -427,10 +432,10 @@ function moveStep(dt,A){
   if(pressed.r2)P.r2T=G.t;
   if(pressed.r2&&G.t<P.revWin){P.revWin=0;doRevert();}
   if(!P.man&&speed>4&&P.tap.length>=2){const a=P.tap[P.tap.length-2],b=P.tap[P.tap.length-1];
-   if(a.d!==b.d&&b.t-a.t<.45&&G.t-b.t<.25)startManual(a.d===1);}
+   if(a.d!==b.d&&a.rel!==undefined&&a.rel-a.t<.3&&b.t-a.t<.45&&G.t-b.t<.25)startManual(a.d===1);}
   if(P.man){const m=P.man;m.t+=dt;
    m.bal+=((Math.sin(G.t*2.7)*.8+Math.sin(G.t*6.1)*.4)*1.1+m.bal*1.3+A.fy*2.4)*dt;
-   const c=G.combo;c.pts+=(m.nose?260:300)*dt*(G.flame>0?2:1);c.timer=2.2;
+   const c=G.combo;c.pts+=(m.nose?260:300)*Math.max(.25,1-m.t/12)*dt*(G.flame>0?2:1);c.timer=2.2;P.vel.multiplyScalar(Math.exp(-.2*dt));
    if(Math.abs(m.bal)>1.1){bail('Lost the manual!');return;}
    if(speed<2.5){endManual();}
   }
@@ -442,8 +447,8 @@ function moveStep(dt,A){
   if(sp)P.charge=Math.min(1,P.charge+dt/.55);
   if(!sp&&P.wasSpace){
    let extra=0,nm=null,np=0;
-   if(tapsRecent(-1,.5)>=2){nm='Boneless';np=650;extra=2.5;}
-   else if(tapsRecent(-1,.5)===1&&P.charge<.3){nm='No Comply';np=400;extra=.4;}
+   if(quickTaps(-1,.5)>=2){nm='Boneless';np=650;extra=2.5;}
+   else if(quickTaps(-1,.5)===1&&P.dirS===0&&P.charge<.3){nm='No Comply';np=400;extra=.4;}
    else if(keys.l2){nm='Nollie';np=350;}
    P.vel.addScaledVector(n,7+P.charge*7+extra);P.grounded=false;P.airT=0;P.spin=0;P.charge=0;P.man=null;P.tap.length=0;sfx(380,.15,'square',.04,200);
    if(nm)addTrick(nm,np);
@@ -596,14 +601,15 @@ function updHUD(){
  let bp=null,bd=1e9;for(const p of props.pois){const d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z);if(d<bd){bd=d;bp=p;}}
  let bdr=null,bdd=1e9;for(const d of dragons){const q=Math.hypot(d.pos.x-P.pos.x,d.pos.z-P.pos.z);if(q<bdd&&!d.tamed){bdd=q;bdr=d;}}
  hud.poi.textContent=(bp?bp.name+' · '+Math.round(bd)+' m '+dirName(bp.x-P.pos.x,bp.z-P.pos.z):'')+(bdr?'   |   🐉 '+bdr.name+' '+Math.round(bdd)+' m '+dirName(bdr.pos.x-P.pos.x,bdr.pos.z-P.pos.z):'');
- let near=false;if(!P.mount&&!P.grind)for(const d of dragons){if(!d.rider&&!d.tamed&&backPoint(d,0,_nb).distanceTo(P.pos)<30)near=true;}
+ let near=false;if(!P.mount&&!P.grind)for(const d of dragons){if(!d.rider&&!d.tamed&&Math.hypot(d.pos.x-P.pos.x,d.pos.y-P.pos.y,d.pos.z-P.pos.z)<34)near=true;}
  hud.hint.style.display=near?'block':'none';if(near)hud.hint.textContent='Press '+(!kbMode&&!touchOnly()?'△':'C / GRIND')+' to hook the dragon!';
  if(props.chimneys.length&&Math.random()<.25){const c=props.chimneys[(Math.random()*props.chimneys.length)|0];emit(c,(Math.random()-.5)*.4+.8,1.4+Math.random(),(Math.random()-.5)*.4,3.2,.55,.55,.58);}
- {const sf=document.getElementById('speedfx');if(sf)sf.style.opacity=G.state==='play'&&!P.mount?clamp((Math.hypot(P.vel.x,P.vel.z)-38)/55,0,.5):0;}
+ {const sf=_sfx||(_sfx=document.getElementById('speedfx'));if(sf)sf.style.opacity=G.state==='play'&&!P.mount?clamp((Math.hypot(P.vel.x,P.vel.z)-38)/55,0,.5):0;}
  if(G.msgT>0){G.msgT-=G.rdt||1/60;if(G.msgT<=0)hud.msg.style.opacity=0;}
 }
 /* ---------- loop ---------- */
-const clock=new THREE.Clock();let sunT=0;
+const _fr=new THREE.Frustum(),_pm=new THREE.Matrix4(),_mi=new THREE.Matrix4(),_sp=new THREE.Sphere(new V3(),40);
+let _sfx=null;const clock=new THREE.Clock();let sunT=0;
 function frame(){
  const dtReal=Math.min(.05,clock.getDelta());G.rdt=dtReal;const ts=G.tiid>0?.5:1,dt=dtReal*ts;
  pollPad();if(pressed.pause)togglePause();const A=axes();
@@ -616,20 +622,23 @@ function frame(){
   dragons.forEach(d=>updateDragon(d,dtReal));
   const h=H(P.pos.x,P.pos.z);P.pos.y=h+.2;
  }
- visuals(dtReal,A);updateGrass(dtReal,P.pos.x,P.pos.z);
+ visuals(dtReal,A);if(!G.paused)updateGrass(dtReal,P.pos.x,P.pos.z);
  if(G.state==='play'){if(!G.paused)camStep(dt,dtReal);}else{const a=5.4+Math.sin(G.t*.15)*.45,rr=8;cam.position.set(P.pos.x+Math.sin(a)*rr,P.pos.y+2.4,P.pos.z+Math.cos(a)*rr);cam.lookAt(P.pos.x,P.pos.y+1.5,P.pos.z);cam.fov=48;cam.updateProjectionMatrix();}
  blob.position.set(P.pos.x,H(P.pos.x,P.pos.z)+.06,P.pos.z);blob.visible=!P.mount;blob.material.opacity=clamp(1-(P.pos.y-H(P.pos.x,P.pos.z))/8,.15,1);
  if(window.__scarf)window.__scarf.rotation.x=.5+Math.sin(G.t*9)*.15+Math.min(.9,P.vel.length()*.03);
- updParticles(dtReal);props.updateSnow(dtReal,cam);W.updateWater(dtReal);
+ if(!G.paused){updParticles(dtReal);props.updateSnow(dtReal,cam);W.updateWater(dtReal);}
  sunT+=dtReal;if(sunT>1){sunT=0;W.setTime(G.day%1);}
  W.light.position.copy(P.pos).addScaledVector(W.sunDir,220);W.light.target.position.copy(P.pos);W.light.target.updateMatrixWorld();
  if(G.state==='play')updHUD();
  if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}
+ cam.updateMatrixWorld();_pm.multiplyMatrices(cam.projectionMatrix,_mi.copy(cam.matrixWorld).invert());_fr.setFromProjectionMatrix(_pm);
+ for(const d of dragons){_sp.center.copy(d.pos);d.pivot.visible=!!d.rider||_fr.intersectsSphere(_sp);}
  if(composer){gradePass.uniforms.uT.value=G.t%10;composer.render();}else renderer.render(scene,cam);
  adaptRes();
  for(const k in pressed)delete pressed[k];
  requestAnimationFrame(frame);
 }
+if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}try{renderer.compile(scene,cam);}catch(e){}
 $('go').disabled=false;$('go').textContent='Skate';$('load').textContent='';
 function startGame(){if(G.state==='play')return;$('title').style.display='none';document.body.classList.remove('title');if(!AC)initAudio();G.state='play';camPos.copy(P.pos).addScaledVector(camDir,-9).y+=4;say('Carve downhill, hit a wooden kicker, find the dragons.',3.5);}
 $('go').addEventListener('click',startGame);
