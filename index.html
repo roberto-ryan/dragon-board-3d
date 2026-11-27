@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tony Skyrim's Pro Dragon-Board</title>
+<style>@font-face{font-family:Cinzel;font-weight:500;font-display:swap;src:url(fonts/cinzel-latin-500-normal.woff2) format('woff2')}@font-face{font-family:Cinzel;font-weight:700;font-display:swap;src:url(fonts/cinzel-latin-700-normal.woff2) format('woff2')}@font-face{font-family:Cinzel;font-weight:900;font-display:swap;src:url(fonts/cinzel-latin-900-normal.woff2) format('woff2')}@font-face{font-family:Rajdhani;font-weight:600;font-display:swap;src:url(fonts/rajdhani-latin-600-normal.woff2) format('woff2')}@font-face{font-family:Rajdhani;font-weight:700;font-display:swap;src:url(fonts/rajdhani-latin-700-normal.woff2) format('woff2')}</style>
+<style>
+html,body{margin:0;height:100%;background:#0b1118;overflow:hidden;font-family:'Cinzel',Georgia,serif;color:#eef;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;pointer-events:none;text-shadow:0 1px 4px #000,0 0 2px #000;font-weight:700;z-index:2}
+body.title .hud,body.title #scrimT,body.title #scrimB{display:none!important}
+body:not(.title) #credit{display:none}
+#scrimT{position:fixed;left:0;right:0;top:0;height:150px;background:linear-gradient(rgba(6,10,18,.55),transparent);pointer-events:none}
+#scrimB{position:fixed;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,rgba(6,10,18,.5));pointer-events:none}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(4,8,16,.5) 100%)}
+kbd{display:inline-block;min-width:20px;padding:2px 7px;margin:2px 3px;border:1px solid #c9b98a;border-bottom-width:3px;border-radius:5px;background:rgba(20,26,38,.8);color:#f4e7c4;font:700 13px Rajdhani,sans-serif}
+#segs div{display:flex;align-items:center;justify-content:center;font-size:10px;color:#9cf}#segs div.on{box-shadow:0 0 10px #6cf}
+#score{left:24px;top:16px;font-size:30px;letter-spacing:.08em;color:#f4e7c4}
+#sub{left:24px;top:54px;font-size:14px;color:#ffd98a;letter-spacing:.08em}
+#combo{left:50%;top:60px;text-shadow:0 1px 4px #000;transform:translateX(-50%);text-align:center;font-size:20px;min-width:300px}
+#combo b{display:block;font-size:34px;color:#fd6}
+#msg{left:50%;bottom:17%;transform:translateX(-50%);font-size:clamp(15px,2.2vw,21px);letter-spacing:.06em;text-align:center;opacity:0;transition:opacity .35s;white-space:nowrap;padding:8px 70px;background:linear-gradient(90deg,transparent,rgba(8,12,20,.6) 22%,rgba(8,12,20,.6) 78%,transparent);color:#f4e7c4}
+#right{right:24px;top:16px;width:270px;text-align:right;font-size:14px;letter-spacing:.06em;font-family:Rajdhani,sans-serif}
+.bar{height:14px;background:rgba(0,0,0,.55);border:1px solid #89a;margin:4px 0;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#7ab}
+#notch{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fd6;left:60%}
+#segs{display:flex;gap:6px}#segs div{flex:1;height:12px;border:1px solid #9cf;background:rgba(0,0,0,.55)}#segs div.on{background:#6cf}
+#bal{left:50%;top:176px;transform:translateX(-50%);width:300px;display:none;text-align:center;font-size:13px}
+#bal .bar{height:14px}#bal .ok{position:absolute;left:25%;width:50%;top:0;bottom:0;background:rgba(90,220,120,.45)}#bal .p{position:absolute;top:-5px;width:8px;height:24px;background:#fff;left:50%}
+#will{left:50%;top:132px;transform:translateX(-50%);width:320px;display:none;text-align:center;font-size:14px}
+#will i{background:#e54}
+#poi{left:50%;bottom:18px;transform:translateX(-50%);font-size:15px;color:#eadfc0;letter-spacing:.08em;white-space:nowrap}
+#hint{left:50%;top:30%;transform:translateX(-50%);font-size:21px;color:#ffe08a;display:none;text-shadow:0 0 6px #000,2px 2px 2px #000;background:rgba(8,12,20,.6);padding:6px 22px;border-radius:20px;border:1px solid rgba(240,200,100,.5)}
+#title{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 38%,rgba(6,12,22,.35),rgba(6,12,22,.82));display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:10px;z-index:5}
+#title h1{margin:0;font-size:clamp(30px,6.4vw,70px);font-weight:900;letter-spacing:.06em;line-height:1.02;background:linear-gradient(#fff3c8,#e0b85c 55%,#9c6f2a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 6px rgba(0,0,0,.7))}
+#title h2{margin:0;font-size:clamp(14px,2.4vw,22px);font-weight:400;color:#cfe4ff;text-shadow:0 2px 6px #000}#title p{text-shadow:0 1px 4px #000;background:radial-gradient(ellipse,rgba(10,8,6,.7),transparent 75%);padding:10px 30px}
+#title p{margin:2px;font-size:clamp(12px,1.8vw,16px);color:#ddd;max-width:760px}
+#go{margin-top:16px;padding:14px 56px;font:900 22px Cinzel,Georgia,serif;letter-spacing:.2em;background:linear-gradient(#f4e2a8,#b8893a);border:2px solid #fff3c8;color:#1a1208;cursor:pointer;border-radius:3px;box-shadow:0 0 24px rgba(255,200,90,.35)}
+#load{font-size:14px;color:#fc6}
+#tp{position:fixed;left:0;right:0;bottom:0;height:200px;display:none;z-index:4;pointer-events:none}
+.b{position:absolute;pointer-events:auto;width:60px;height:60px;border-radius:50%;background:rgba(20,30,50,.5);border:2px solid #9bb;font:700 12px sans-serif;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center}
+.b.on{background:rgba(120,180,255,.6)}
+#stick{position:absolute;left:24px;bottom:30px;width:130px;height:130px;border-radius:50%;background:rgba(20,30,50,.35);border:2px solid #9bb;pointer-events:auto}
+#knob{position:absolute;left:45px;top:45px;width:40px;height:40px;border-radius:50%;background:rgba(160,200,255,.7)}
+#credit{position:fixed;left:0;right:0;text-align:center;bottom:8px;z-index:6;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+</head><body class="title">
+<canvas id="gl"></canvas>
+<div id="scrimT"></div><div id="scrimB"></div><div id="vig"></div>
+<div class="hud" id="score">GNAR 0</div><div class="hud" id="sub">Dragons tamed 0 / 3</div>
+<div class="hud" id="combo"><span id="cl"></span><b id="cp"></b></div>
+<div class="hud" id="msg"></div>
+<div class="hud" id="right">
+ <div>SPEED <span id="spd">0</span></div>
+ <div class="bar"><i id="spdbar"></i><span id="notch"></span></div>
+ <div>THU'UM</div><div id="segs"><div>ᚠ</div><div>ᚦ</div><div>ᛉ</div></div>
+</div>
+<div class="hud" id="will"><div id="dname">Dragon</div><div class="bar"><i id="willbar" style="width:100%"></i></div></div>
+<div class="hud" id="bal"><div class="bar"><span class="ok"></span><span class="p" id="balp"></span></div><span id="ballabel">BALANCE</span></div>
+<div class="hud" id="hint">Press C / GRIND to hook the dragon!</div>
+<div class="hud" id="poi"></div>
+<div id="title">
+ <h1>TONY SKYRIM'S<br>PRO DRAGON-BOARD</h1>
+ <h2>An open-world dragon-grinding skate game</h2>
+ <p id="ctl"></p>
+ <p style="color:#fc6"><b>1</b> Skate downhill (W) and hit gold ramps. <b>2</b> Press <b>C</b> near a dragon to leap onto its spine. <b>3</b> Balance with A / D and mash Z / X to drain its Will bar — tame all 3. Shouts (Q / E / R) unlock as you bank Gnar.</p>
+ <div id="load">Loading assets…</div>
+ <button id="go" disabled>Loading…</button>
+</div>
+<div id="tp"><div id="stick"><div id="knob"></div></div>
+ <div class="b" data-k=" " style="right:14px;bottom:30px">JUMP</div>
+ <div class="b" data-k="z" style="right:84px;bottom:30px">FLIP</div>
+ <div class="b" data-k="x" style="right:154px;bottom:30px">GRAB</div>
+ <div class="b" data-k="c" style="right:49px;bottom:100px">GRIND</div>
+ <div class="b" data-k="q" style="right:119px;bottom:100px">FUS</div>
+ <div class="b" data-k="e" style="right:189px;bottom:100px">YOL</div>
+ <div class="b" data-k="r" style="right:84px;bottom:170px;display:none">TIID</div>
+</div>
+<div id="credit" style="color:#aab;font-size:11px;font-family:Rajdhani,sans-serif">Soldier: Mixamo · Dragon &amp; monsters: Quaternius (CC0) · Textures &amp; engine: three.js (MIT)</div>
+<script type="module" src="./main.js"></script>
+<div id="speedfx"></div>
+<style>#speedfx{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:repeating-conic-gradient(from 0deg at 50% 52%,rgba(255,255,255,0) 0deg 4deg,rgba(235,245,255,.55) 4.4deg 4.9deg,rgba(255,255,255,0) 5.3deg 11deg);-webkit-mask-image:radial-gradient(circle at 50% 52%,transparent 38%,#000 85%);mask-image:radial-gradient(circle at 50% 52%,transparent 38%,#000 85%);transition:opacity .15s}body.title #speedfx{display:none}</style>
+</body></html>
