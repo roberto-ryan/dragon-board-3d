@@ -56,12 +56,12 @@ export function stoneTex(){
  });
 }
 function rockTex(){
- return canvasTex(512,(g,s)=>{const im=g.createImageData(s,s);
+ return canvasTex(256,(g,s)=>{const im=g.createImageData(s,s);
   for(let y=0;y<s;y++)for(let x=0;x<s;x++){const n=fbm(x/40,y/40,5),m=fbm(x/7,y/7,3);const v=70+n*110+m*40;const i=(y*s+x)*4;im.data[i]=v;im.data[i+1]=v*.97;im.data[i+2]=v*.93;im.data[i+3]=255;}
   g.putImageData(im,0,0);});
 }
 function snowTex(){
- return canvasTex(512,(g,s)=>{const im=g.createImageData(s,s);
+ return canvasTex(256,(g,s)=>{const im=g.createImageData(s,s);
   for(let y=0;y<s;y++)for(let x=0;x<s;x++){const n=fbm(x/30,y/30,4),m=fbm(x/4,y/4,2);const v=225+n*20+m*14;const i=(y*s+x)*4;im.data[i]=v-4;im.data[i+1]=v-1;im.data[i+2]=v+8;im.data[i+3]=255;}
   g.putImageData(im,0,0);});
 }
@@ -143,14 +143,14 @@ export async function buildWorld(scene,renderer,tex){
   for(let cz=0;cz<nc;cz++)for(let cx=0;cx<nc;cx++){const g=new THREE.BufferGeometry();
    names.forEach((n,k)=>{const s=src[k],is=s.itemSize,arr=new Float32Array((CS+1)*(CS+1)*is);let o=0;for(let j=0;j<=CS;j++)for(let i=0;i<=CS;i++){const v=(cz*CS+j)*N+(cx*CS+i);for(let q=0;q<is;q++)arr[o++]=s.array[v*is+q];}g.setAttribute(n,new THREE.BufferAttribute(arr,is));});
    g.setIndex(idx);const m=new THREE.Mesh(g,mat);m.receiveShadow=true;terrain.add(m);}}
- scene.add(terrain);W.terrain=terrain;
+ scene.add(terrain);W.terrain=terrain;geo.dispose();
  // water
  const wn=tex.waterN;wn.wrapS=wn.wrapT=THREE.RepeatWrapping;
  const water=new Water(new THREE.PlaneGeometry(WORLD*1.4,WORLD*1.4),{textureWidth:256,textureHeight:256,waterNormals:wn,sunDirection:sun.clone(),sunColor:0xffffff,waterColor:0x0d3b4a,distortionScale:2.2,fog:true});
  water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;scene.add(water);W.water=water;
  {/* the reflection pass re-renders the scene (and the shadow map): do it every 2nd frame, without shadow re-render or grass */
   const obr=water.onBeforeRender;let wf=0,once=false;
-  const lakeCells=[];for(let cz=-WORLD*.7;cz<WORLD*.7;cz+=64)for(let cx=-WORLD*.7;cx<WORLD*.7;cx+=64){let w=false;for(let a=0;a<2&&!w;a++)for(let b=0;b<2;b++)if(Ht(cx+a*32+16,cz+b*32+16)<WATER_Y+.4){w=true;break;}if(w)lakeCells.push(cx+32,cz+32);}
+  const lakeCells=[];for(let cz=-WORLD*.7;cz<WORLD*.7;cz+=64)for(let cx=-WORLD*.7;cx<WORLD*.7;cx+=64){let w=false;for(let a=0;a<3&&!w;a++)for(let b=0;b<3;b++)if(Ht(cx+a*21+11,cz+b*21+11)<WATER_Y+.6){w=true;break;}if(w)lakeCells.push(cx+32,cz+32);}
   const _lf=new THREE.Frustum(),_lm=new THREE.Matrix4(),_ls=new THREE.Sphere(new THREE.Vector3(),52);
   const lakeSeen=cam=>{_lm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);_lf.setFromProjectionMatrix(_lm);const cp=cam.position;
    for(let i=0;i<lakeCells.length;i+=2){const dx=lakeCells[i]-cp.x,dz=lakeCells[i+1]-cp.z;if(dx*dx+dz*dz>1000000)continue;_ls.center.set(lakeCells[i],WATER_Y,lakeCells[i+1]);if(_lf.intersectsSphere(_ls))return true;}return false;};
