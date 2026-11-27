@@ -73,8 +73,8 @@ export async function buildWorld(scene,renderer,tex){
  const sky=new Sky();sky.scale.setScalar(20000);scene.add(sky);
  const su=sky.material.uniforms;su.turbidity.value=4;su.rayleigh.value=1.4;su.mieCoefficient.value=.004;su.mieDirectionalG.value=.85;
  const sun=new THREE.Vector3();
- const dl=new THREE.DirectionalLight(0xffdfb8,3.2);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);
- const sc=dl.shadow.camera;sc.left=-90;sc.right=90;sc.top=90;sc.bottom=-90;sc.near=1;sc.far=500;dl.shadow.bias=-.0004;dl.shadow.normalBias=.5;
+ const dl=new THREE.DirectionalLight(0xffdfb8,3.2);dl.castShadow=true;dl.shadow.mapSize.set(1024,1024);
+ const sc=dl.shadow.camera;sc.left=-60;sc.right=60;sc.top=60;sc.bottom=-60;sc.near=1;sc.far=500;dl.shadow.bias=-.0004;dl.shadow.normalBias=.5;
  scene.add(dl,dl.target);
  const hemi=new THREE.HemisphereLight(0xaac4ff,0x5a6a50,.9);scene.add(hemi);
  scene.fog=new THREE.FogExp2(0xbcd0e4,.0016);
@@ -136,8 +136,12 @@ export async function buildWorld(scene,renderer,tex){
  const terrain=new THREE.Mesh(geo,mat);terrain.receiveShadow=true;scene.add(terrain);W.terrain=terrain;
  // water
  const wn=tex.waterN;wn.wrapS=wn.wrapT=THREE.RepeatWrapping;
- const water=new Water(new THREE.PlaneGeometry(WORLD*1.4,WORLD*1.4),{textureWidth:512,textureHeight:512,waterNormals:wn,sunDirection:sun.clone(),sunColor:0xffffff,waterColor:0x0d3b4a,distortionScale:2.2,fog:true});
+ const water=new Water(new THREE.PlaneGeometry(WORLD*1.4,WORLD*1.4),{textureWidth:256,textureHeight:256,waterNormals:wn,sunDirection:sun.clone(),sunColor:0xffffff,waterColor:0x0d3b4a,distortionScale:2.2,fog:true});
  water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;scene.add(water);W.water=water;
+ {/* the reflection pass re-renders the scene (and the shadow map): do it every 2nd frame, without shadow re-render or grass */
+  const obr=water.onBeforeRender;let wf=0;
+  water.onBeforeRender=function(r,sc,cam){if((wf++&1))return;const g=window.__grassM,gv=g&&g.visible,su=r.shadowMap.autoUpdate;if(g)g.visible=false;r.shadowMap.autoUpdate=false;
+   try{obr.call(this,r,sc,cam);}finally{r.shadowMap.autoUpdate=su;if(g)g.visible=gv;}};}
  W.updateWater=(dt)=>{W.uT.value+=dt;water.material.uniforms.time.value+=dt*.6;water.material.uniforms.sunDirection.value.copy(sun);};
  return W;
 }

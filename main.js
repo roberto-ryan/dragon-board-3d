@@ -65,9 +65,9 @@ function refreshHelp(){const t=touchOnly();$('ctl').innerHTML=t?TCHELP:kbMode?KB
 refreshHelp();
 /* ---------- renderer / scene ---------- */
 const canvas=$('gl');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(isTouch?1.5:2,devicePixelRatio||1));renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+const PR_MAX=Math.min(isTouch?1.5:1.5,devicePixelRatio||1);let prScale=1;renderer.setPixelRatio(PR_MAX);renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;
 const scene=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.3,6000);
 let composer=null,gradePass=null;
@@ -84,7 +84,12 @@ function initPost(){try{composer=new EffectComposer(renderer);composer.addPass(n
    c=mix(c,smoothstep(0.,1.,c),.2);c=pow(max(c,0.),vec3(.96))+.008;                           // contrast
    float vg=smoothstep(.95,.35,length(vUv-.5)*1.25);c*=mix(.9,1.,vg);c+=.012;c+=(h(vUv*1000.)-.5)*.026;                 // grain
    gl_FragColor=vec4(max(c,0.),1.);}`});
- composer.addPass(gradePass);composer.setSize(innerWidth,innerHeight);}catch(e){console.error('post',e);composer=null;}}
+ composer.addPass(gradePass);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);bloom.setSize(innerWidth/2,innerHeight/2);window.__bloom=bloom;}catch(e){console.error('post',e);composer=null;}}
+/* adaptive resolution: trade pixel ratio for a steady frame rate */
+const ft={avg:16.7,t:0,last:performance.now()};
+function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>250)return;ft.avg+=(d-ft.avg)*.05;ft.t+=d;if(ft.t<1500)return;ft.t=0;
+ let s=prScale;if(ft.avg>22)s=Math.max(.5,prScale-.15);else if(ft.avg<15.5)s=Math.min(1,prScale+.1);
+ if(Math.abs(s-prScale)<.01)return;prScale=s;const pr=PR_MAX*prScale;renderer.setPixelRatio(pr);if(composer){composer.setPixelRatio(pr);composer.setSize(innerWidth,innerHeight);window.__bloom&&window.__bloom.setSize(innerWidth/2,innerHeight/2);}else renderer.setSize(innerWidth,innerHeight);ft.avg=16.7;}
 addEventListener('resize',()=>{if(composer)composer.setSize(innerWidth,innerHeight);renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();});
 /* ---------- assets ---------- */
 const lm=new THREE.LoadingManager();
@@ -282,7 +287,7 @@ grassMat.onBeforeCompile=sh=>{sh.uniforms.uT=gUT;sh.vertexShader=sh.vertexShader
 const grassM=new THREE.InstancedMesh(grassGeo,grassMat,gBlades);window.__grassM=grassM;grassM.frustumCulled=false;grassM.receiveShadow=true;scene.add(grassM);
 const _gm=new THREE.Matrix4(),_gq=new THREE.Quaternion(),_gs=new THREE.Vector3(),_gp=new THREE.Vector3(),_gc=new THREE.Color();let gCur=0;
 function hashG(a,b){const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);}
-function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,n=1600;
+function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,n=900;
  for(let k=0;k<n;k++){const i=(gCur+k)%gBlades,ix=i%GN,iz=(i/GN)|0;
   const wx=bx+((((ix-bx+half)%GN)+GN)%GN)-half,wz=bz+((((iz-bz+half)%GN)+GN)%GN)-half;
   const r1=hashG(wx,wz),r2=hashG(wz+7.3,wx-2.1),r3=hashG(wx*1.7,wz*.9);
@@ -576,6 +581,7 @@ function frame(){
  if(G.state==='play')updHUD();
  if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}
  if(composer){gradePass.uniforms.uT.value=G.t%10;composer.render();}else renderer.render(scene,cam);
+ adaptRes();
  for(const k in pressed)delete pressed[k];
  requestAnimationFrame(frame);
 }
