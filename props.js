@@ -61,7 +61,7 @@ export function buildProps(scene,tex,dragonPaths){
   const len=A.distanceTo(B);const beam=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,len,8),railMat);
   beam.position.copy(A).add(B).multiplyScalar(.5);beam.quaternion.setFromUnitVectors(new Vector3(0,1,0),B.clone().sub(A).normalize());beam.castShadow=true;scene.add(beam);
   for(let k=0;k<=4;k++){const t=k/4,px=ax+(bx-ax)*t,pz=az+(bz-az)*t,gy=Ht(px,pz),top=A.y+(B.y-A.y)*t;
-   const p=new THREE.Mesh(new THREE.BoxGeometry(.2,top-gy+.4,.2),postMat);p.position.set(px,(top+gy-.4)/2,pz);p.castShadow=true;scene.add(p);}
+   const p=new THREE.Mesh(new THREE.BoxGeometry(.2,top-gy+.4,.2),postMat);p.position.set(px,(top+gy-.4)/2,pz);p.castShadow=false;scene.add(p);}
   out.rails.push({a:A,b:B,len});
  }
  // --- trees
@@ -82,28 +82,33 @@ export function buildProps(scene,tex,dragonPaths){
   if(used.some(u=>Math.hypot(u[0]-x,u[1]-z)<14))continue;
   T.push([x,h,z,rr(.8,1.5),rnd()*6.28]);addObst(x,z,.7*rr(.8,1.9));
  }
+/* split big instanced sets into spatial tiles so view + shadow frustum culling can skip far tiles */
+ function splitInstanced(src,cell){const g=new Map(),m=new THREE.Matrix4(),c=new THREE.Color();
+  for(let i=0;i<src.count;i++){src.getMatrixAt(i,m);const k=Math.floor(m.elements[12]/cell)+','+Math.floor(m.elements[14]/cell);let a=g.get(k);if(!a)g.set(k,a=[]);a.push(i);}
+  for(const idx of g.values()){const im=new THREE.InstancedMesh(src.geometry,src.material,idx.length);im.castShadow=src.castShadow;im.receiveShadow=src.receiveShadow;im.userData.noRefl=true;
+   idx.forEach((i,j)=>{src.getMatrixAt(i,m);im.setMatrixAt(j,m);if(src.instanceColor){src.getColorAt(i,c);im.setColorAt(j,c);}});scene.add(im);}}
  const trees=new THREE.InstancedMesh(treeGeo,treeMat,T.length);trees.castShadow=true;trees.receiveShadow=true;
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new Vector3();
  const tc=new THREE.Color();T.forEach((t,i)=>{q.setFromEuler(new THREE.Euler((rnd()-.5)*.12,t[4],(rnd()-.5)*.12));sc.set(t[3]*rr(.9,1.15),t[3]*rr(.85,1.3),t[3]*rr(.9,1.15));m4.compose(new Vector3(t[0],t[1]-.3,t[2]),q,sc);trees.setMatrixAt(i,m4);tc.setRGB(rr(.8,1.05),rr(.85,1.1),rr(.85,1.15));trees.setColorAt(i,tc);});
- scene.add(trees);
+ splitInstanced(trees,200);
  // birches + shrubs for variety
  {const bp=[];const bt=new THREE.CylinderGeometry(.14,.2,3.4,6);bt.translate(0,1.7,0);bp.push(colr(bt.toNonIndexed(),0xe8e4da));
   [[1.5,3.6,0],[1.1,4.6,.4],[.9,3.2,-.5]].forEach(([r,y,ox],k)=>{const ic=new THREE.IcosahedronGeometry(r,1);ic.translate(ox,y,k*.2);bp.push(colr(ic.toNonIndexed(),[0x6f8a48,0x7d9650,0x607d3e][k]));});
   const bgeo=BGU.mergeGeometries(bp.map(g=>{g.deleteAttribute('uv');return g;}));
   const B=[];for(let n=0;n<6000&&B.length<500;n++){const x=rr(-LIMIT,LIMIT),z=rr(-LIMIT,LIMIT),h=Ht(x,z);if(Math.hypot(x,z)<24||h<WATER_Y+1.2||h>30)continue;if(fbm(x/110+9,z/110+2,3)<.5)continue;if(used.some(u=>Math.hypot(u[0]-x,u[1]-z)<14))continue;B.push([x,h,z,rr(.8,1.5),rnd()*6.28]);addObst(x,z,.5);}
   const bm=new THREE.InstancedMesh(bgeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,flatShading:true}),B.length);bm.castShadow=true;bm.receiveShadow=true;
-  B.forEach((t,i)=>{q.setFromEuler(new THREE.Euler((rnd()-.5)*.1,t[4],(rnd()-.5)*.1));sc.set(t[3],t[3]*rr(.9,1.25),t[3]);m4.compose(new Vector3(t[0],t[1]-.2,t[2]),q,sc);bm.setMatrixAt(i,m4);tc.setRGB(rr(.85,1.2),rr(.9,1.1),rr(.8,1));bm.setColorAt(i,tc);});scene.add(bm);
+  B.forEach((t,i)=>{q.setFromEuler(new THREE.Euler((rnd()-.5)*.1,t[4],(rnd()-.5)*.1));sc.set(t[3],t[3]*rr(.9,1.25),t[3]);m4.compose(new Vector3(t[0],t[1]-.2,t[2]),q,sc);bm.setMatrixAt(i,m4);tc.setRGB(rr(.85,1.2),rr(.9,1.1),rr(.8,1));bm.setColorAt(i,tc);});splitInstanced(bm,200);
   const sg=new THREE.IcosahedronGeometry(.9,1);sg.scale(1,.65,1);sg.translate(0,.4,0);const S=[];
   for(let n=0;n<8000&&S.length<900;n++){const x=rr(-LIMIT,LIMIT),z=rr(-LIMIT,LIMIT),h=Ht(x,z);if(Math.hypot(x,z)<12||h<WATER_Y+.8||h>36)continue;if(used.some(u=>Math.hypot(u[0]-x,u[1]-z)<9))continue;S.push([x,h,z,rr(.6,1.6),rnd()*6.28]);}
   const sm=new THREE.InstancedMesh(sg,new THREE.MeshStandardMaterial({roughness:1,flatShading:true,color:0xffffff}),S.length);sm.castShadow=true;sm.receiveShadow=true;
-  S.forEach((t,i)=>{q.setFromEuler(new THREE.Euler(0,t[4],0));sc.set(t[3]*rr(.8,1.4),t[3]*rr(.7,1.1),t[3]*rr(.8,1.4));m4.compose(new Vector3(t[0],t[1]-.1,t[2]),q,sc);sm.setMatrixAt(i,m4);tc.setHSL(rr(.25,.33),rr(.22,.34),rr(.2,.3));sm.setColorAt(i,tc);});scene.add(sm);}
+  S.forEach((t,i)=>{q.setFromEuler(new THREE.Euler(0,t[4],0));sc.set(t[3]*rr(.8,1.4),t[3]*rr(.7,1.1),t[3]*rr(.8,1.4));m4.compose(new Vector3(t[0],t[1]-.1,t[2]),q,sc);sm.setMatrixAt(i,m4);tc.setHSL(rr(.25,.33),rr(.22,.34),rr(.2,.3));sm.setColorAt(i,tc);});splitInstanced(sm,200);}
  // --- rocks
  const rg=new THREE.IcosahedronGeometry(1,2);const rp=rg.attributes.position;for(let i=0;i<rp.count;i++){const x=rp.getX(i),y=rp.getY(i),z=rp.getZ(i),k=1+(fbm(x*2+5,z*2+y,3)-.5)*.7;rp.setXYZ(i,x*k,y*k*.7,z*k);}rg.computeVertexNormals();
  const rockM=new THREE.MeshStandardMaterial({map:stoneM.map,roughness:1,color:0xb8b2aa});
  const R=[];for(let n=0;n<4000&&R.length<500;n++){const x=rr(-LIMIT,LIMIT),z=rr(-LIMIT,LIMIT),h=Ht(x,z);if(h<WATER_Y||h>42||Math.hypot(x,z)<18)continue;if(!used.every(u=>Math.hypot(u[0]-x,u[1]-z)>10))continue;R.push([x,h,z,rr(1.2,4)]);addObst(x,z,R[R.length-1][3]*.8);}
  const rocks=new THREE.InstancedMesh(rg,rockM,R.length);rocks.castShadow=rocks.receiveShadow=true;
  R.forEach((t,i)=>{q.setFromEuler(new THREE.Euler(rnd(),rnd()*6,rnd()));sc.set(t[3]*rr(.8,1.4),t[3],t[3]*rr(.8,1.4));m4.compose(new Vector3(t[0],t[1]+t[3]*.1,t[2]),q,sc);rocks.setMatrixAt(i,m4);});
- scene.add(rocks);
+ splitInstanced(rocks,200);
  // --- village "Whiterun" (cabins)
  const findSite=(r0,r1,a0)=>{for(let r=r0;r<r1;r+=8)for(let k=0;k<24;k++){const a=a0+k*.26,x=Math.cos(a)*r,z=Math.sin(a)*r;let ok=true,lo=1e9,hi=-1e9;for(let q=0;q<8;q++){const h=Ht(x+Math.cos(q*.785)*30,z+Math.sin(q*.785)*30);lo=Math.min(lo,h);hi=Math.max(hi,h);}if(lo>.5&&hi-lo<9)return [x,z];}return [r0,0];};
  const [VX,VZ]=findSite(110,300,-.5);out.pois.push({name:'Whiterun Hold',x:VX,z:VZ});

@@ -92,7 +92,7 @@ export async function buildWorld(scene,renderer,tex){
  W.setTime(.34);
  W.light=dl;
  // terrain
- const SEG=420,geo=new THREE.PlaneGeometry(WORLD,WORLD,SEG,SEG);geo.rotateX(-Math.PI/2);
+ const SEG=256,geo=new THREE.PlaneGeometry(WORLD,WORLD,SEG,SEG);geo.rotateX(-Math.PI/2);
  const pos=geo.attributes.position;
  for(let i=0;i<pos.count;i++)pos.setY(i,Ht(pos.getX(i),pos.getZ(i)));
  geo.computeVertexNormals();
@@ -110,8 +110,6 @@ export async function buildWorld(scene,renderer,tex){
    vec4 gr=texture2D(map,vMapUv);vec4 gr2=texture2D(map,vMapUv*.23+.37);
    float mac=texture2D(tRock,vMapUv*.012).r;
    vec3 grass=gr.rgb*gr2.rgb*2.2*mix(vec3(.5,.6,.4),vec3(.74,.68,.46),smoothstep(.4,.7,mac));
-   vec4 gr3=texture2D(map,mat2(.8,.6,-.6,.8)*vMapUv*.41+.2);
-   grass=mix(grass,gr3.rgb*gr2.rgb*2.3*vec3(.7,.74,.5),.45);
    grass*=mix(vec3(.78,.86,.7),vec3(1.12,1.08,.9),texture2D(tRock,vMapUv*.0045+.1).r);
    float dirt=smoothstep(.6,.72,texture2D(tRock,vMapUv*.009+.3).r);grass=mix(grass,vec3(.40,.33,.21)*(.8+gr.r*.6),dirt*.75);
    vec3 fq=texture2D(tRock,vMapUv*2.7).rgb;float fl=step(.965,fq.g)*step(.45,mac)*(1.-dirt);grass=mix(grass,mix(vec3(.95,.85,.3),vec3(.95,.95,.9),step(.5,fq.b)),fl*.9);
@@ -141,7 +139,8 @@ export async function buildWorld(scene,renderer,tex){
  {/* the reflection pass re-renders the scene (and the shadow map): do it every 2nd frame, without shadow re-render or grass */
   const obr=water.onBeforeRender;let wf=0;
   water.onBeforeRender=function(r,sc,cam){if((wf++&1))return;const g=window.__grassM,gv=g&&g.visible,su=r.shadowMap.autoUpdate;if(g)g.visible=false;r.shadowMap.autoUpdate=false;
-   try{obr.call(this,r,sc,cam);}finally{r.shadowMap.autoUpdate=su;if(g)g.visible=gv;}};}
+   if(!W.noRefl)W.noRefl=scene.children.filter(o=>o.userData.noRefl);const nr=W.noRefl;for(const o of nr)o.visible=false;
+   try{obr.call(this,r,sc,cam);}finally{r.shadowMap.autoUpdate=su;if(g)g.visible=gv;for(const o of nr)o.visible=true;}};}
  W.updateWater=(dt)=>{W.uT.value+=dt;water.material.uniforms.time.value+=dt*.6;water.material.uniforms.sunDirection.value.copy(sun);};
  return W;
 }

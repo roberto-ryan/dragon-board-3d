@@ -85,12 +85,19 @@ function initPost(){try{composer=new EffectComposer(renderer);composer.addPass(n
    float vg=smoothstep(.95,.35,length(vUv-.5)*1.25);c*=mix(.9,1.,vg);c+=.012;c+=(h(vUv*1000.)-.5)*.026;                 // grain
    gl_FragColor=vec4(max(c,0.),1.);}`});
  composer.addPass(gradePass);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);bloom.setSize(innerWidth/2,innerHeight/2);window.__bloom=bloom;}catch(e){console.error('post',e);composer=null;}}
-/* adaptive resolution: trade pixel ratio for a steady frame rate */
-const ft={avg:16.7,t:0,last:performance.now()};
-function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>250)return;ft.avg+=(d-ft.avg)*.05;ft.t+=d;if(ft.t<1500)return;ft.t=0;
- let s=prScale;if(ft.avg>22)s=Math.max(.5,prScale-.15);else if(ft.avg<15.5)s=Math.min(1,prScale+.1);
- if(Math.abs(s-prScale)<.01)return;prScale=s;const pr=PR_MAX*prScale;renderer.setPixelRatio(pr);if(composer){composer.setPixelRatio(pr);composer.setSize(innerWidth,innerHeight);window.__bloom&&window.__bloom.setSize(innerWidth/2,innerHeight/2);}else renderer.setSize(innerWidth,innerHeight);ft.avg=16.7;}
-addEventListener('resize',()=>{if(composer)composer.setSize(innerWidth,innerHeight);renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();});
+/* adaptive resolution: keep the frame time near the display refresh interval */
+let refreshMs=16.7;{let n=0,t0=0;const probe=t=>{if(n===0)t0=t;else if(n>=30){refreshMs=clamp((t-t0)/30,6.5,34);return;}n++;requestAnimationFrame(probe);};requestAnimationFrame(probe);}
+function applySize(){const pr=PR_MAX*prScale;renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);
+ if(composer){composer.setPixelRatio(pr);composer.setSize(innerWidth,innerHeight);if(window.__bloom)window.__bloom.setSize(innerWidth/2,innerHeight/2);}}
+const ft={avg:0,t:0,last:performance.now(),good:0,cool:0};
+function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>250||G.state!=='play'||G.paused)return;
+ ft.avg=ft.avg?ft.avg+(d-ft.avg)*.12:d;ft.t+=d;if(ft.cool>0)ft.cool-=d;if(ft.t<500||ft.cool>0)return;ft.t=0;
+ let s=prScale;
+ if(ft.avg>refreshMs*1.22){s=Math.max(.55,prScale-(ft.avg>refreshMs*1.8?.2:.1));ft.good=0;}
+ else if(ft.avg<refreshMs*1.1){ft.good++;if(ft.good>=10&&prScale<1){s=Math.min(1,prScale+.1);ft.good=0;}}
+ else ft.good=0;
+ if(Math.abs(s-prScale)<.01)return;prScale=s;ft.avg=0;ft.cool=1500;applySize();}
+addEventListener('resize',()=>{applySize();cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();});
 /* ---------- assets ---------- */
 const lm=new THREE.LoadingManager();
 lm.onProgress=(u,i,t)=>{$('load').textContent=`Loading assets… ${i}/${t}`;};
@@ -117,7 +124,6 @@ const DR_YAW=QS.has('dflip')?Math.PI:0;
 const BACK_Y=parseFloat(QS.get('by')||'0.7'); // fraction of model height where the rider stands
 function makeDragon(path,i){
  const pivot=new THREE.Group(),inner=SU.clone(DM);
- const glow=new THREE.PointLight(0xff6a24,2.2,38,1.6);glow.position.set(0,-2,0);pivot.add(glow);
  inner.traverse(o=>{if(o.isMesh){try{const g1=o.geometry.clone();g1.deleteAttribute('normal');if(g1.attributes.uv)g1.deleteAttribute('uv');const g2=BGU.mergeVertices(g1,1e-3);g2.computeVertexNormals();o.geometry=g2;}catch(e){}o.material=o.material.clone();o.castShadow=true;o.frustumCulled=false;
   const nm=o.material.name,mt=o.material;mt.roughness=.55;mt.metalness=.15;
   if(nm==='Main'){mt.color.set(0xb04230);mt.roughness=.5;mt.metalness=.1;mt.emissive.set(0x3a0d08);mt.emissiveIntensity=.6;}else if(nm==='Belly'){mt.color.set(0xd9a36a);mt.emissive.set(0xff4a10);mt.emissiveIntensity=.7;}else if(nm==='Wings'){mt.color.set(0xc4552f);mt.emissive.set(0x4a1408);mt.emissiveIntensity=.8;mt.side=THREE.DoubleSide;mt.roughness=.6;}else if(nm==='Claws')mt.color.set(0xe8e0cc);else if(nm==='Eyes'){mt.color.set(0xffcc33);mt.emissive.set(0xff8800);mt.emissiveIntensity=1.5;}}});
@@ -298,12 +304,12 @@ const grassGeo=(()=>{const pos=[],col=[],idx=[];const lo=new THREE.Color(0x2a4a1
   idx.push(b,b+1,b+2,b+1,b+3,b+2,b+2,b+3,b+4);}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();return g;})();
 const gUT={value:0};
-const grassMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,side:THREE.DoubleSide});
+const grassMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
 grassMat.onBeforeCompile=sh=>{sh.uniforms.uT=gUT;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=position.y*position.y*.5;vec3 ip=vec3(instanceMatrix[3][0],0.,instanceMatrix[3][2]);transformed.x+=sin(uT*1.7+ip.x*.6+ip.z*.4)*sw*.35;transformed.z+=cos(uT*1.3+ip.z*.5)*sw*.25;');};
 const grassM=new THREE.InstancedMesh(grassGeo,grassMat,gBlades);window.__grassM=grassM;grassM.frustumCulled=false;grassM.receiveShadow=true;scene.add(grassM);
 const _gm=new THREE.Matrix4(),_gq=new THREE.Quaternion(),_gs=new THREE.Vector3(),_gp=new THREE.Vector3(),_gc=new THREE.Color();let gCur=0;
 function hashG(a,b){const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);}
-function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,n=900;
+function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,n=400;
  for(let k=0;k<n;k++){const i=(gCur+k)%gBlades,ix=i%GN,iz=(i/GN)|0;
   const wx=bx+((((ix-bx+half)%GN)+GN)%GN)-half,wz=bz+((((iz-bz+half)%GN)+GN)%GN)-half;
   const r1=hashG(wx,wz),r2=hashG(wz+7.3,wx-2.1),r3=hashG(wx*1.7,wz*.9);
@@ -574,6 +580,8 @@ function camStep(dt,dtReal){
  const fov=56+Math.min(18,P.vel.length()*.5)+(P.mount?10:0);cam.fov=lerp(cam.fov,fov,1-Math.exp(-dtReal*3));cam.updateProjectionMatrix();
 }
 const hud={score:$('score'),sub:$('sub'),cl:$('cl'),cp:$('cp'),spd:$('spd'),bar:$('spdbar'),segs:[...$('segs').children],will:$('will'),wbar:$('willbar'),dn:$('dname'),bal:$('bal'),balp:$('balp'),bl:$('ballabel'),poi:$('poi'),hint:$('hint'),msg:$('msg')};
+/* skip DOM writes when the text did not change (textContent always invalidates layout) */
+{const d=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');for(const k in hud){const el=hud[k];if(el&&el.nodeType===1)Object.defineProperty(el,'textContent',{get(){return d.get.call(this);},set(v){v=String(v);if(this.__t!==v){this.__t=v;d.set.call(this,v);}}});}}
 const COMPASS=['N','NE','E','SE','S','SW','W','NW'];
 function dirName(dx,dz){const a=Math.atan2(dx,-dz);return COMPASS[((Math.round(a/(Math.PI/4))%8)+8)%8];}
 function updHUD(){
