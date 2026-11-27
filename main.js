@@ -84,10 +84,10 @@ function initPost(){try{composer=new EffectComposer(renderer);composer.addPass(n
    float vg=smoothstep(.95,.35,length(vUv-.5)*1.25);c*=mix(.9,1.,vg);c+=.012;c+=(gh(vUv*1000.)-.5)*.026;
    gl_FragColor=vec4(max(c,0.),1.);
   `+f.slice(k);
-  op.material.fragmentShader=f;op.uniforms.uT={value:0};gradePass={uniforms:op.uniforms};composer.addPass(op);}
+  op.material.fragmentShader=f;op.uniforms.uT={value:0};gradePass={uniforms:op.uniforms};op.needsSwap=false;composer.addPass(op);}
 composer.renderTarget2.samples=msaaOn?4:0;composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}catch(e){console.error('post',e);composer=null;}}
 /* adaptive resolution: hold ~60 fps by trading pixel ratio. Targets are fixed (not display-derived) so a stalled startup can't skew them. */
-let curPR=PR_MAX,msaaOn=true,msaaFail=0,msaaNeed=10,msaaGood=0;
+let curPR=PR_MAX,msaaOn=PR_MAX<1.25,msaaFail=0,msaaNeed=10,msaaGood=0;
 function setMSAA(on){msaaOn=on;if(composer){const rt=composer.renderTarget2;rt.samples=on?4:0;rt.dispose();}}
 function applySize(full){const pr=PR_MAX*prScale;
  if(Math.abs(pr-curPR)>1e-3){curPR=pr;renderer.setPixelRatio(pr);if(composer)composer.setPixelRatio(pr);}
@@ -98,7 +98,7 @@ function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>100||G.
  ft.avg=ft.avg?ft.avg+(Math.min(d,40)-ft.avg)*.12:Math.min(d,40);ft.t+=d;if(ft.cool>0)ft.cool-=d;if(ft.t<500||ft.cool>0)return;ft.t=0;
  let s=prScale;
  if(ft.avg>20.5&&msaaOn){setMSAA(false);msaaFail++;msaaNeed=Math.min(10*Math.pow(2,msaaFail),160);msaaGood=0;ft.avg=0;ft.cool=1500;return;}
- if(!msaaOn&&prScale>=.99&&ft.avg<18.3){if(++msaaGood>=msaaNeed){setMSAA(true);msaaGood=0;ft.avg=0;ft.cool=1500;return;}}else if(ft.avg>=18.3)msaaGood=0;
+ if(!msaaOn&&PR_MAX<1.25&&prScale>=.99&&ft.avg<18.3){if(++msaaGood>=msaaNeed){setMSAA(true);msaaGood=0;ft.avg=0;ft.cool=1500;return;}}else if(ft.avg>=18.3)msaaGood=0;
  if(ft.avg>20.5){s=Math.max(.55,prScale-(ft.avg>30?.2:.1));ft.good=0;
   if(n-ft.upAt<12000){ft.ceil=Math.min(ft.ceil,s);ft.need=Math.min(ft.need*2,160);}}
  else if(ft.avg<18.3){ft.good++;if(ft.good>=ft.need&&prScale<ft.ceil-.001){s=Math.min(ft.ceil,prScale+.1);ft.good=0;ft.upAt=n;}}
@@ -257,7 +257,7 @@ const blob=(()=>{const c=document.createElement('canvas');c.width=c.height=64;co
 const G={state:'title',t:0,score:0,tamed:0,meter:0,bank:0,flame:0,tiid:0,shake:0,msgT:0,combo:{pts:0,mult:1,list:[],timer:0},day:.34,won:false,lastGuardMsg:0};
 const P={pos:START.clone().add(new V3(0,1,0)),vel:new V3(),yaw:0,grounded:true,airT:0,spin:0,bal:0,charge:0,bail:0,grind:null,mount:null,s:0,trick:0,grab:0,pitch:0,nrm:new V3(0,1,0),tilt:new V3(0,1,0),safe:START.clone(),tumble:0,wasSpace:false,flipVis:0};
 {const e=2,gx=Ht(e,0)-Ht(-e,0),gz=Ht(0,e)-Ht(0,-e);P.yaw=Math.atan2(-gx,-gz);P.vel.set(Math.sin(P.yaw)*5,0,Math.cos(P.yaw)*5);}
-function say(t,d){const m=$('msg');m.textContent=t;m.style.opacity=1;G.msgT=d||1.6;}
+function say(t,d){const m=$('msg');m.textContent=t;m.style.opacity=1;if(m.__s)m.__s.opacity=1;G.msgT=d||1.6;}
 function addTrick(name,pts){const c=G.combo;c.mult=Math.min(c.mult+1,12);
  const rep=c.list.filter(n=>n===name).length;const val=Math.round(pts*[1,.75,.5,.25][Math.min(3,rep)]*(P.vel.length()>18?1.25:1)*(G.flame>0?2:1));
  c.pts+=val;c.list.push(name);if(c.list.length>5)c.list.shift();c.timer=2.2;sfx(520+c.mult*25,.12,'square',.04);if(P.mount){G.shake=Math.max(G.shake,.15);say(name+' x'+c.mult,.6);}
@@ -320,13 +320,13 @@ const grassM=new THREE.InstancedMesh(grassGeo,grassMat,gBlades);window.__grassM=
 const _gm=new THREE.Matrix4(),_gq=new THREE.Quaternion(),_gs=new THREE.Vector3(),_gp=new THREE.Vector3(),_gc=new THREE.Color();let gCur=0;
 function hashG(a,b){const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);}
 let gLX=1e9,gLZ=1e9,gBoost=0;
-function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,first=gLX===1e9,jump=first?0:Math.hypot(px-gLX,pz-gLZ),n=first?gBlades:(jump>20?(gBoost=4,2304):gBoost>0?(gBoost--,2304):400);gLX=px;gLZ=pz;
+function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,first=gLX===1e9,jump=first?0:Math.hypot(px-gLX,pz-gLZ),n=first?gBlades:(jump>20?(gBoost=4,2304):gBoost>0?(gBoost--,2304):Math.min(1200,400+Math.round(jump*700)));gLX=px;gLZ=pz;
  for(let k=0;k<n;k++){const i=(gCur+k)%gBlades,ix=i%GN,iz=(i/GN)|0;
   const wx=bx+((((ix-bx+half)%GN)+GN)%GN)-half,wz=bz+((((iz-bz+half)%GN)+GN)%GN)-half;
   const r1=hashG(wx,wz),r2=hashG(wz+7.3,wx-2.1),r3=hashG(wx*1.7,wz*.9);
-  const x=(wx+r1)*GC,z=(wz+r2)*GC,h=H(x,z);
-  let s=(.55+r3*.8)*(.3+.7*Math.min(1,Math.hypot(x-px,z-pz)/5));if(h<WATER_Y+.5||h>38||Math.hypot(x-px,z-pz)>GN*GC*.5-1)s=0;
-  else{const sl=Math.abs(H(x+.6,z)-h)+Math.abs(H(x,z+.6)-h);if(sl>.55)s=0;}
+  const x=(wx+r1)*GC,z=(wz+r2)*GC,dd=Math.hypot(x-px,z-pz);let h=0,s=0;
+  if(dd<=GN*GC*.5-1){h=H(x,z);s=(.55+r3*.8)*(.3+.7*Math.min(1,dd/5));if(h<WATER_Y+.5||h>38)s=0;
+   else if(dd<14){const sl=Math.abs(H(x+.6,z)-h)+Math.abs(H(x,z+.6)-h);if(sl>.55)s=0;}}
   _gq.setFromAxisAngle(Yv,r1*6.28);_gs.set(s*.5,s*.36*(.7+r2*.8),s*.5);_gp.set(x,h-.02,z);_gm.compose(_gp,_gq,_gs);grassM.setMatrixAt(i,_gm);
   _gc.setHSL(.24+r3*.07,.35+r2*.2,.55+r1*.35);grassM.setColorAt(i,_gc);}
  {const st=gCur,e=st+n,rs=e<=gBlades?[[st,n]]:[[st,gBlades-st],[0,e-gBlades]],im=grassM.instanceMatrix,ic=grassM.instanceColor;im.clearUpdateRanges();if(ic)ic.clearUpdateRanges();for(const [a,c] of rs){im.addUpdateRange(a*16,c*16);if(ic)ic.addUpdateRange(a*3,c*3);}}
