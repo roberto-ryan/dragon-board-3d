@@ -100,9 +100,10 @@ export async function buildWorld(scene,renderer,tex){
  /* low-frequency masks baked per vertex (a 7.8 m grid can represent these; vertex texture taps at that spacing alias) */
  {const n=pos.count,A=new Float32Array(n*4),B=new Float32Array(n*4);for(let i=0;i<n;i++){const x=pos.getX(i),z=pos.getZ(i);
    A[i*4]=fbm(x/160+2.3,z/160+7.7,2);A[i*4+1]=fbm(x/350+5.1,z/350+1.3,2);A[i*4+2]=fbm(x/220+9.4,z/220+3.8,2);A[i*4+3]=fbm(x/70+6.6,z/70+.3,2);
-   B[i*4]=fbm(x/45+.7,z/45+1.9,2);B[i*4+1]=fbm(x/110+3.1,z/110+5.3,2);B[i*4+2]=fbm(x/35+8.2,z/35+2.6,2);B[i*4+3]=fbm(x/70+4.4,z/70+9.1,2);}
+   B[i*4]=fbm(x/45+.7,z/45+1.9,1);B[i*4+1]=fbm(x/110+3.1,z/110+5.3,2);B[i*4+2]=fbm(x/35+8.2,z/35+2.6,1);B[i*4+3]=fbm(x/70+4.4,z/70+9.1,2);}
   geo.setAttribute('aA',new THREE.BufferAttribute(A,4));geo.setAttribute('aB',new THREE.BufferAttribute(B,4));}
  tex.grass.wrapS=tex.grass.wrapT=THREE.RepeatWrapping;tex.grass.colorSpace=THREE.SRGBColorSpace;tex.grass.anisotropy=8;
+ await new Promise(r=>setTimeout(r,0));
  const rock=rockTex(),snow=snowTex();
  const mat=new THREE.MeshStandardMaterial({map:tex.grass,roughness:.92,metalness:0});
  mat.userData.rock=rock;mat.userData.snow=snow;
@@ -136,17 +137,27 @@ export async function buildWorld(scene,renderer,tex){
    col=mix(col,vec3(.96,.98,1.),clamp(foam,0.,1.)*.9);
    diffuseColor.rgb*=col;`);
  };
- const terrain=new THREE.Mesh(geo,mat);terrain.receiveShadow=true;scene.add(terrain);W.terrain=terrain;
+ /* split into 8x8 chunks so frustum culling works in the main and mirror passes */
+ const terrain=new THREE.Group();{const N=SEG+1,CS=32,nc=SEG/CS,names=['position','normal','uv','aA','aB'],src=names.map(n=>geo.attributes[n]),idx=[];
+  for(let iy=0;iy<CS;iy++)for(let ix=0;ix<CS;ix++){const a=ix+(CS+1)*iy,b=ix+(CS+1)*(iy+1),c=ix+1+(CS+1)*(iy+1),d=ix+1+(CS+1)*iy;idx.push(a,b,d,b,c,d);}
+  for(let cz=0;cz<nc;cz++)for(let cx=0;cx<nc;cx++){const g=new THREE.BufferGeometry();
+   names.forEach((n,k)=>{const s=src[k],is=s.itemSize,arr=new Float32Array((CS+1)*(CS+1)*is);let o=0;for(let j=0;j<=CS;j++)for(let i=0;i<=CS;i++){const v=(cz*CS+j)*N+(cx*CS+i);for(let q=0;q<is;q++)arr[o++]=s.array[v*is+q];}g.setAttribute(n,new THREE.BufferAttribute(arr,is));});
+   g.setIndex(idx);const m=new THREE.Mesh(g,mat);m.receiveShadow=true;terrain.add(m);}}
+ scene.add(terrain);W.terrain=terrain;
  // water
  const wn=tex.waterN;wn.wrapS=wn.wrapT=THREE.RepeatWrapping;
  const water=new Water(new THREE.PlaneGeometry(WORLD*1.4,WORLD*1.4),{textureWidth:256,textureHeight:256,waterNormals:wn,sunDirection:sun.clone(),sunColor:0xffffff,waterColor:0x0d3b4a,distortionScale:2.2,fog:true});
  water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;scene.add(water);W.water=water;
  {/* the reflection pass re-renders the scene (and the shadow map): do it every 2nd frame, without shadow re-render or grass */
-  const obr=water.onBeforeRender;let wf=0,lx=1e9,lz=1e9,lake=true,once=false;
-  const lakeNear=c=>{if(Math.hypot(c.x-lx,c.z-lz)>90){lx=c.x;lz=c.z;lake=false;for(let i=-3;i<=3&&!lake;i++)for(let j=-3;j<=3;j++)if(Ht(c.x+i*120,c.z+j*120)<WATER_Y+1.5){lake=true;break;}}return lake;};
-  water.onBeforeRender=function(r,sc,cam){if((wf++&1))return;if(once&&!lakeNear(cam.position))return;once=true;const g=window.__grassM,gv=g&&g.visible,su=r.shadowMap.autoUpdate;if(g)g.visible=false;r.shadowMap.autoUpdate=false;
-   if(!W.noRefl)W.noRefl=scene.children.filter(o=>o.userData.noRefl);const nr=W.noRefl;for(const o of nr)o.visible=false;
-   try{obr.call(this,r,sc,cam);}finally{r.shadowMap.autoUpdate=su;if(g)g.visible=gv;for(const o of nr)o.visible=true;}};}
+  const obr=water.onBeforeRender;let wf=0,once=false;
+  const lakeCells=[];for(let cz=-WORLD*.7;cz<WORLD*.7;cz+=64)for(let cx=-WORLD*.7;cx<WORLD*.7;cx+=64){let w=false;for(let a=0;a<2&&!w;a++)for(let b=0;b<2;b++)if(Ht(cx+a*32+16,cz+b*32+16)<WATER_Y+.4){w=true;break;}if(w)lakeCells.push(cx+32,cz+32);}
+  const _lf=new THREE.Frustum(),_lm=new THREE.Matrix4(),_ls=new THREE.Sphere(new THREE.Vector3(),52);
+  const lakeSeen=cam=>{_lm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);_lf.setFromProjectionMatrix(_lm);const cp=cam.position;
+   for(let i=0;i<lakeCells.length;i+=2){const dx=lakeCells[i]-cp.x,dz=lakeCells[i+1]-cp.z;if(dx*dx+dz*dz>1000000)continue;_ls.center.set(lakeCells[i],WATER_Y,lakeCells[i+1]);if(_lf.intersectsSphere(_ls))return true;}return false;};
+
+  water.onBeforeRender=function(r,sc,cam){if((wf++&1))return;if(once&&!lakeSeen(cam))return;once=true;const g=window.__grassM,gv=g&&g.visible,su=r.shadowMap.autoUpdate;if(g)g.visible=false;r.shadowMap.autoUpdate=false;
+   if(!W.noRefl)W.noRefl=scene.children.filter(o=>o.userData.noRefl);const nr=W.noRefl,pv=W._pv||(W._pv=[]);for(let i=0;i<nr.length;i++){pv[i]=nr[i].visible;nr[i].visible=false;}
+   try{obr.call(this,r,sc,cam);}finally{r.shadowMap.autoUpdate=su;if(g)g.visible=gv;for(let i=0;i<nr.length;i++)nr[i].visible=pv[i];}};}
  W.updateWater=(dt)=>{W.uT.value+=dt;water.material.uniforms.time.value+=dt*.6;water.material.uniforms.sunDirection.value.copy(sun);};
  return W;
 }

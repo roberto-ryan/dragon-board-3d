@@ -87,14 +87,15 @@ function initPost(){try{composer=new EffectComposer(renderer);composer.addPass(n
   op.material.fragmentShader=f;op.uniforms.uT={value:0};gradePass={uniforms:op.uniforms};composer.addPass(op);}
 composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}catch(e){console.error('post',e);composer=null;}}
 /* adaptive resolution: hold ~60 fps by trading pixel ratio. Targets are fixed (not display-derived) so a stalled startup can't skew them. */
-let curPR=PR_MAX;
+let curPR=PR_MAX,msaaOn=false;
 function applySize(full){const pr=PR_MAX*prScale;
  if(Math.abs(pr-curPR)>1e-3){curPR=pr;renderer.setPixelRatio(pr);if(composer)composer.setPixelRatio(pr);}
  if(full){renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight);}}
 const ft={avg:0,t:0,pt:0,last:performance.now(),good:0,cool:0,need:10,ceil:1,upAt:-1e9};
 function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>100||G.state!=='play'||G.paused)return;
  ft.pt+=d;if(ft.pt<1500)return; /* skip first-use shader compiles */
- ft.avg=ft.avg?ft.avg+(Math.min(d,40)-ft.avg)*.12:d;ft.t+=d;if(ft.cool>0)ft.cool-=d;if(ft.t<500||ft.cool>0)return;ft.t=0;
+ ft.avg=ft.avg?ft.avg+(Math.min(d,40)-ft.avg)*.12:Math.min(d,40);ft.t+=d;if(ft.cool>0)ft.cool-=d;if(ft.t<500||ft.cool>0)return;ft.t=0;
+ if(composer){const want=prScale>=.99&&ft.avg<(msaaOn?17:12.5);if(want!==msaaOn){msaaOn=want;for(const rt of [composer.renderTarget1,composer.renderTarget2]){rt.samples=want?4:0;rt.dispose();}}}
  let s=prScale;
  if(ft.avg>20.5){s=Math.max(.55,prScale-(ft.avg>30?.2:.1));ft.good=0;
   if(n-ft.upAt<12000){ft.ceil=Math.min(ft.ceil,s);ft.need=Math.min(ft.need*2,160);}}
@@ -107,14 +108,16 @@ const lm=new THREE.LoadingManager();
 lm.onProgress=(u,i,t)=>{$('load').textContent=`Loading assets… ${i}/${t}`;};
 const tl=new THREE.TextureLoader(lm),gl=new GLTFLoader(lm);
 const tex={};
-const loadGLB=async u=>{const b64=(await import(u)).default,bin=atob(b64),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+const loadGLB=async u=>{const b64=(await import(u)).default,bin=atob(b64),buf=Uint8Array.from(bin,c=>c.charCodeAt(0));
  return new Promise((res,rej)=>gl.parse(buf.buffer,'',res,rej));};
 const loadTex=u=>new Promise((res,rej)=>tl.load(u,res,undefined,rej));
 const [soldier,dragonGLB]=await Promise.all([loadGLB('./assets/soldier.js'),loadGLB('./assets/dragon.js'),
  loadTex('./assets/grasslight-big.jpg').then(t=>tex.grass=t),loadTex('./assets/hardwood2_diffuse.jpg').then(t=>tex.wood=t),loadTex('./assets/waternormals.jpg').then(t=>tex.waterN=t)]);
 /* ---------- world ---------- */
 const dragonPaths=[{cx:80,cz:-70,r:110,ang:0,speed:15},{cx:-60,cz:140,r:150,ang:2,speed:17},{cx:-210,cz:-150,r:170,ang:4,speed:16}];
+$('load').textContent='Building world…';await new Promise(r=>setTimeout(r,30));
 const W=await buildWorld(scene,renderer,tex);
+$('load').textContent='Placing props…';await new Promise(r=>setTimeout(r,30));
 const props=buildProps(scene,tex,dragonPaths);
 // shared spawn point
 const START=new V3(0,0,0);START.y=H(0,0);
@@ -137,13 +140,13 @@ function makeDragon(path,i){
   const hb=bones.Head;if(hb)[-1,1].forEach(sd=>{const h=new THREE.Mesh(new THREE.ConeGeometry(.3*u,1.6*u,6),new THREE.MeshStandardMaterial({color:0xe6dcc0,roughness:.5}));h.position.set(sd*.5*u,.6*u,-.2*u);h.rotation.z=-sd*.6;hb.add(h);});}
  inner.scale.setScalar(DRS);inner.position.set(-dct.x*DRS,0,-dct.z*DRS);inner.rotation.y=DR_YAW;
  const mixer=new THREE.AnimationMixer(inner);const act=mixer.clipAction(THREE.AnimationClip.findByName(dragonGLB.animations,'Dragon_Flying'));act.play();act.time=i*1.3;
- pivot.add(inner);scene.add(pivot);
+ pivot.add(inner);pivot.userData.noRefl=true;scene.add(pivot);
  return {pivot,model:inner,mixer,path,idx:i,ang:path.ang,pos:new V3(),vel:new V3(),fwd:new V3(0,0,1),will:1,hp:1+i*.5,tamed:false,rider:false,
   name:['Mirmulnir','Odahviing','Paarthurnax'][i],h:dsz.y*DRS,len:DRAGON_LEN,t:i*3};
 }
 const dragons=dragonPaths.map(makeDragon);
 function updateDragon(d,dt){
- d.t+=dt;d.ang+=d.path.speed/d.path.r*dt;d.mixer.update(dt);
+ d.t+=dt;d.ang+=d.path.speed/d.path.r*dt;if(d.pivot.visible)d.mixer.update(dt);
  const a=d.ang,x=d.path.cx+Math.cos(a)*d.path.r,z=d.path.cz+Math.sin(a)*d.path.r;
  const y=Ht(x,z)+6+Math.sin(d.t*.4)*1.5;
  const np=new V3(x,y,z);d.vel.copy(np).sub(d.pos).divideScalar(Math.max(dt,1e-4));if(d.vel.length()>60)d.vel.set(0,0,0);
@@ -166,7 +169,7 @@ const gm=[];
 function makeGuard(x,z,i){
  const m=SU.clone(soldier.scene);m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.material=o.material.clone();o.material.color&&o.material.color.multiply(new THREE.Color(1.0,.62,.55));}});
  const mixer=new THREE.AnimationMixer(m);const walk=THREE.AnimationClip.findByName(soldier.animations,'Walk');mixer.clipAction(walk).play();mixer.update(Math.random()*3);
- m.scale.setScalar(1.05);scene.add(m);
+ m.scale.setScalar(1.05);m.userData.noRefl=true;scene.add(m);
  const g={m,mixer,x,z,a:Math.random()*6.28,r:rr(3,8),cx:x,cz:z,down:0,alive:true,cool:0,spd:rr(.5,.9)};guards.push(g);
 }
 function rr(a,b){return a+Math.random()*(b-a);}
@@ -315,7 +318,8 @@ grassMat.onBeforeCompile=sh=>{sh.uniforms.uT=gUT;sh.vertexShader=sh.vertexShader
 const grassM=new THREE.InstancedMesh(grassGeo,grassMat,gBlades);window.__grassM=grassM;grassM.frustumCulled=false;grassM.receiveShadow=true;scene.add(grassM);
 const _gm=new THREE.Matrix4(),_gq=new THREE.Quaternion(),_gs=new THREE.Vector3(),_gp=new THREE.Vector3(),_gc=new THREE.Color();let gCur=0;
 function hashG(a,b){const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);}
-function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,n=400;
+let gLX=1e9,gLZ=1e9;
+function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,n=(Math.hypot(px-gLX,pz-gLZ)>20?gBlades:400);gLX=px;gLZ=pz;
  for(let k=0;k<n;k++){const i=(gCur+k)%gBlades,ix=i%GN,iz=(i/GN)|0;
   const wx=bx+((((ix-bx+half)%GN)+GN)%GN)-half,wz=bz+((((iz-bz+half)%GN)+GN)%GN)-half;
   const r1=hashG(wx,wz),r2=hashG(wz+7.3,wx-2.1),r3=hashG(wx*1.7,wz*.9);
@@ -528,7 +532,7 @@ function worldObjects(dt,dtReal){
  const c=G.combo;
  if(c.pts>0&&P.grounded&&!P.grind&&!P.mount&&P.bail<=0){c.timer-=dt;if(c.timer<=0)bank();}
  for(const g of guards){
-  g.mixer.update(g.alive?dtReal:0);
+  if(g.alive&&Math.hypot(g.x-P.pos.x,g.z-P.pos.z)<110)g.mixer.update(dtReal);
   if(g.alive){g.a+=g.spd*dtReal/g.r;const nx=g.cx+Math.cos(g.a)*g.r,nz=g.cz+Math.sin(g.a)*g.r;g.m.rotation.y=Math.atan2(nx-g.x,nz-g.z);g.x=nx;g.z=nz;g.m.position.set(g.x,H(g.x,g.z),g.z);g.m.rotation.x=0;
    const d=Math.hypot(g.x-P.pos.x,g.z-P.pos.z);
    if(d<16&&G.t-G.lastGuardMsg>8){G.lastGuardMsg=G.t;say('"Stop right there, skater scum!"',1.8);}
@@ -640,7 +644,7 @@ function frame(){
  for(const k in pressed)delete pressed[k];
  requestAnimationFrame(frame);
 }
-if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}try{renderer.compile(scene,cam);dragons.forEach(d=>{d.pivot.visible=true;});renderer.shadowMap.needsUpdate=true;if(composer)composer.render();else renderer.render(scene,cam);}catch(e){}
+if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}try{updateGrass(0,P.pos.x,P.pos.z);dragons.forEach(d=>{d.pivot.visible=true;});renderer.shadowMap.needsUpdate=true;if(composer)composer.render();else renderer.render(scene,cam);}catch(e){}
 $('go').disabled=false;$('go').textContent='Skate';$('load').textContent='';
 function startGame(){if(G.state==='play')return;$('title').style.display='none';document.body.classList.remove('title');if(!AC)initAudio();G.state='play';camPos.copy(P.pos).addScaledVector(camDir,-9).y+=4;say('Carve downhill, hit a wooden kicker, find the dragons.',3.5);}
 $('go').addEventListener('click',startGame);

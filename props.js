@@ -39,8 +39,8 @@ export function buildProps(scene,tex,dragonPaths){
  const out={chimneys:[],rails:[],obst:new Map(),pois:[],ramps};
  const wood=new THREE.MeshStandardMaterial({map:tex.wood,roughness:.75,color:0xd0b090});tex.wood.wrapS=tex.wood.wrapT=THREE.RepeatWrapping;tex.wood.colorSpace=THREE.SRGBColorSpace;
  const stoneM=new THREE.MeshStandardMaterial({map:stoneTex(),roughness:.95});stoneM.map.repeat.set(1,1);
- const addObst=(x,z,r)=>{const k=Math.floor(x/16)+','+Math.floor(z/16);let a=out.obst.get(k);if(!a)out.obst.set(k,a=[]);a.push({x,z,r});};
- out.obstNear=(x,z)=>{const ci=Math.floor(x/16),cj=Math.floor(z/16),res=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=out.obst.get((ci+i)+','+(cj+j));if(a)res.push(...a);}return res;};
+ const addObst=(x,z,r)=>{const k=(Math.floor(x/16)+512)*1024+(Math.floor(z/16)+512);let a=out.obst.get(k);if(!a)out.obst.set(k,a=[]);a.push({x,z,r});};
+ const _on=[];out.obstNear=(x,z)=>{const ci=Math.floor(x/16),cj=Math.floor(z/16);_on.length=0;for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=out.obst.get((ci+i+512)*1024+(cj+j+512));if(a)for(let k=0;k<a.length;k++)_on.push(a[k]);}return _on;};
  // --- ramps: starter park near origin + scattered + dragon kickers
  const nRp0=scene.children.length;
  const used=[];
@@ -89,11 +89,11 @@ export function buildProps(scene,tex,dragonPaths){
  }
 /* merge static meshes sharing a material (per spatial cell) into one draw call */
  function mergeStatic(list,cell){cell=cell||Infinity;const meshes=[];list.forEach(o=>{o.updateMatrixWorld(true);o.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&!m.isSkinnedMesh&&!Array.isArray(m.material))meshes.push(m);});});
-  const groups=new Map();
-  for(const m of meshes){const p=m.matrixWorld.elements,k=m.material.uuid+(m.castShadow?'c':'-')+(m.receiveShadow?'r':'-')+Math.floor(p[12]/cell)+','+Math.floor(p[14]/cell);let a=groups.get(k);if(!a)groups.set(k,a=[]);a.push(m);}
+  const groups=new Map(),_mv=new THREE.Vector3();
+  for(const m of meshes){if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();const c=m.geometry.boundingBox.getCenter(_mv).applyMatrix4(m.matrixWorld),k=m.material.uuid+(m.castShadow?'c':'-')+(m.receiveShadow?'r':'-')+Math.floor(c.x/cell)+','+Math.floor(c.z/cell);let a=groups.get(k);if(!a)groups.set(k,a=[]);a.push(m);}
   for(const ms of groups.values()){
-   const hasUV=ms.every(m=>m.geometry.attributes.uv);
-   const geos=ms.map(m=>{let g=m.geometry.clone();if(g.index)g=g.toNonIndexed();for(const n of Object.keys(g.attributes))if(n!=='position'&&n!=='normal'&&!(n==='uv'&&hasUV))g.deleteAttribute(n);if(!g.attributes.normal)g.computeVertexNormals();g.applyMatrix4(m.matrixWorld);return g;});
+   const hasUV=ms.every(m=>m.geometry.attributes.uv),allIdx=ms.every(m=>m.geometry.index);
+   const geos=ms.map(m=>{let g=m.geometry.clone();if(g.index&&!allIdx)g=g.toNonIndexed();for(const n of Object.keys(g.attributes))if(n!=='position'&&n!=='normal'&&!(n==='uv'&&hasUV))g.deleteAttribute(n);if(!g.attributes.normal)g.computeVertexNormals();g.applyMatrix4(m.matrixWorld);return g;});
    let mg=null;try{mg=BGU.mergeGeometries(geos);}catch(e){}if(!mg)continue;
    const f=ms[0],nm=new THREE.Mesh(mg,f.material);nm.castShadow=f.castShadow;nm.receiveShadow=f.receiveShadow;
    ms.forEach(m=>{if(m.parent)m.parent.remove(m);});scene.add(nm);}
