@@ -320,13 +320,13 @@ const grassM=new THREE.InstancedMesh(grassGeo,grassMat,gBlades);window.__grassM=
 const _gm=new THREE.Matrix4(),_gq=new THREE.Quaternion(),_gs=new THREE.Vector3(),_gp=new THREE.Vector3(),_gc=new THREE.Color();let gCur=0;
 function hashG(a,b){const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);}
 let gLX=1e9,gLZ=1e9,gBoost=0;
-function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,first=gLX===1e9,jump=first?0:Math.hypot(px-gLX,pz-gLZ),n=first?gBlades:(jump>20?(gBoost=4,2304):gBoost>0?(gBoost--,2304):Math.min(1200,400+Math.round(jump*700)));gLX=px;gLZ=pz;
+function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.floor(pz/GC),half=GN/2,first=gLX===1e9,jump=first?0:Math.hypot(px-gLX,pz-gLZ),n=first?gBlades:(jump>20?(gBoost=4,2304):gBoost>0?(gBoost--,2304):Math.min(520,240+Math.round(jump*360)));gLX=px;gLZ=pz;
  for(let k=0;k<n;k++){const i=(gCur+k)%gBlades,ix=i%GN,iz=(i/GN)|0;
   const wx=bx+((((ix-bx+half)%GN)+GN)%GN)-half,wz=bz+((((iz-bz+half)%GN)+GN)%GN)-half;
   const r1=hashG(wx,wz),r2=hashG(wz+7.3,wx-2.1),r3=hashG(wx*1.7,wz*.9);
   const x=(wx+r1)*GC,z=(wz+r2)*GC,dd=Math.hypot(x-px,z-pz);let h=0,s=0;
   if(dd<=GN*GC*.5-1){h=H(x,z);s=(.55+r3*.8)*(.3+.7*Math.min(1,dd/5));if(h<WATER_Y+.5||h>38)s=0;
-   else if(dd<14){const sl=Math.abs(H(x+.6,z)-h)+Math.abs(H(x,z+.6)-h);if(sl>.55)s=0;}}
+   else if(dd<10&&Math.abs(H(x+.6,z+.6)-h)>.45)s=0;}
   _gq.setFromAxisAngle(Yv,r1*6.28);_gs.set(s*.5,s*.36*(.7+r2*.8),s*.5);_gp.set(x,h-.02,z);_gm.compose(_gp,_gq,_gs);grassM.setMatrixAt(i,_gm);
   _gc.setHSL(.24+r3*.07,.35+r2*.2,.55+r1*.35);grassM.setColorAt(i,_gc);}
  {const st=gCur,e=st+n,rs=e<=gBlades?[[st,n]]:[[st,gBlades-st],[0,e-gBlades]],im=grassM.instanceMatrix,ic=grassM.instanceColor;im.clearUpdateRanges();if(ic)ic.clearUpdateRanges();for(const [a,c] of rs){im.addUpdateRange(a*16,c*16);if(ic)ic.addUpdateRange(a*3,c*3);}}
@@ -641,6 +641,7 @@ function frame(){
  if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}
  cam.updateMatrixWorld();_pm.multiplyMatrices(cam.projectionMatrix,_mi.copy(cam.matrixWorld).invert());_fr.setFromProjectionMatrix(_pm);
  for(const d of dragons){_sp.center.copy(d.pos);d.pivot.visible=!!d.rider||Math.hypot(d.pos.x-P.pos.x,d.pos.z-P.pos.z)<85||_fr.intersectsSphere(_sp);}
+ renderer.shadowMap.autoUpdate=!G.paused;
  if(composer){gradePass.uniforms.uT.value=G.t%10;composer.render();}else renderer.render(scene,cam);
  adaptRes();
  for(const k in pressed)delete pressed[k];
