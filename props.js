@@ -163,8 +163,8 @@ export function buildProps(scene,tex,dragonPaths){
  const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(pa,3));
  const sp=document.createElement('canvas');sp.width=sp.height=32;const sx=sp.getContext('2d');const gr=sx.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'#fff');gr.addColorStop(1,'rgba(255,255,255,0)');sx.fillStyle=gr;sx.fillRect(0,0,32,32);
  const snow=new THREE.Points(sg,new THREE.PointsMaterial({size:.22,map:new THREE.CanvasTexture(sp),transparent:true,depthWrite:false,opacity:.85}));snow.frustumCulled=false;scene.add(snow);
- out.updateSnow=(dt,cam)=>{const a=sg.attributes.position.array,cp=cam.position;for(let i=0;i<N;i++){
-   a[i*3+1]-=(2.4+(i%5)*.35)*dt;a[i*3]+=Math.sin(i*1.7+performance.now()*.0005)*.5*dt;
+ out.updateSnow=(dt,cam)=>{const a=sg.attributes.position.array,cp=cam.position,pn=performance.now()*.0005;for(let i=0;i<N;i++){
+   a[i*3+1]-=(2.4+(i%5)*.35)*dt;a[i*3]+=Math.sin(i*1.7+pn)*.5*dt;
    if(a[i*3]-cp.x>50)a[i*3]-=100;else if(a[i*3]-cp.x<-50)a[i*3]+=100;
    if(a[i*3+2]-cp.z>50)a[i*3+2]-=100;else if(a[i*3+2]-cp.z<-50)a[i*3+2]+=100;
    if(a[i*3+1]-cp.y<-25)a[i*3+1]+=50;else if(a[i*3+1]-cp.y>25)a[i*3+1]-=50;}

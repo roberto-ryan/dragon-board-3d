@@ -43,7 +43,7 @@ function normalT(x,z){const e=1,hx=Ht(x+e,z)-Ht(x-e,z),hz=Ht(x,z+e)-Ht(x,z-e);re
 /* ---------- procedural textures ---------- */
 function canvasTex(size,fn,repeat){
  const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');fn(g,size);
- const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;if(repeat)t.repeat.set(repeat,repeat);return t;
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;if(repeat)t.repeat.set(repeat,repeat);return t;
 }
 export function stoneTex(){
  return canvasTex(512,(g,s)=>{
@@ -114,7 +114,7 @@ export async function buildWorld(scene,renderer,tex){
    grass=mix(grass,gr3.rgb*gr2.rgb*2.3*vec3(.7,.74,.5),.45);
    grass*=mix(vec3(.78,.86,.7),vec3(1.12,1.08,.9),texture2D(tRock,vMapUv*.0045+.1).r);
    float dirt=smoothstep(.6,.72,texture2D(tRock,vMapUv*.009+.3).r);grass=mix(grass,vec3(.40,.33,.21)*(.8+gr.r*.6),dirt*.75);
-   float fl=step(.965,texture2D(tRock,vMapUv*2.7).g)*step(.45,mac)*(1.-dirt);grass=mix(grass,mix(vec3(.95,.85,.3),vec3(.95,.95,.9),step(.5,texture2D(tRock,vMapUv*2.7).b)),fl*.9);
+   vec3 fq=texture2D(tRock,vMapUv*2.7).rgb;float fl=step(.965,fq.g)*step(.45,mac)*(1.-dirt);grass=mix(grass,mix(vec3(.95,.85,.3),vec3(.95,.95,.9),step(.5,fq.b)),fl*.9);
    vec3 rk=texture2D(tRock,vMapUv*.5).rgb*(.6+.5*texture2D(tRock,vMapUv*.05).rgb);
    vec3 sn=texture2D(tSnow,vMapUv*.6).rgb;float snowPatch=smoothstep(.55,.75,texture2D(tRock,vMapUv*.03+.5).r)*smoothstep(2.,26.,vWP.y);
    float slope=1.-clamp(vWN.y,0.,1.);float nz0=texture2D(tRock,vMapUv*.06+.7).r;
@@ -129,7 +129,7 @@ export async function buildWorld(scene,renderer,tex){
    vec3 col=mix(grass,rk,wRock);col=mix(col,sn,max(wSnow,snowPatch*.8*(1.-wRock)));
    col=mix(col,vec3(.34,.30,.24)*(.7+.5*gr.r),smoothstep(-.5,-3.,vWP.y));
    float fy=vWP.y+4.5;float foam=smoothstep(.6,.05,fy)*smoothstep(-1.,-.1,fy);
-   float fn=texture2D(tRock,vMapUv*2.2+vec2(uT*.03,uT*.02)).r;foam*=smoothstep(.3,.62,fn+sin(uT*1.3+vWP.x*.4+vWP.z*.3)*.15);
+   if(foam>.001){float fn=texture2D(tRock,vMapUv*2.2+vec2(uT*.03,uT*.02)).r;foam*=smoothstep(.3,.62,fn+sin(uT*1.3+vWP.x*.4+vWP.z*.3)*.15);}
    col=mix(col,vec3(.96,.98,1.),clamp(foam,0.,1.)*.9);
    diffuseColor.rgb*=col;`);
  };

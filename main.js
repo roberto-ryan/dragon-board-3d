@@ -303,7 +303,7 @@ const RP={lean:0,crouch:.78,arm:0,yawA:.42};
 const _Q=()=>new THREE.Quaternion(),_V=()=>new THREE.Vector3();
 const q_p=_Q(),q_base=_Q(),q_d=_Q(),q_n=_Q(),q_t=_Q(),q_b=_Q(),q_bi=_Q(),q_w=_Q(),q_c=_Q();
 const v_a=_V(),v_u=_V(),v_H=_V(),v_T=_V(),v_K=_V(),v_p=_V(),v_f=_V(),v_l=_V(),v_up=_V(),v_x=_V(),v_y=_V();
-const AX_UP=new THREE.Vector3(0,1,0);
+const AX_UP=new THREE.Vector3(0,1,0),AX_Z=new THREE.Vector3(0,0,1);
 const footRel={};
 { // rest-pose reference data
  for(const k in bone)bone[k].quaternion.copy(rest[k]);
@@ -357,7 +357,8 @@ function riderPose(dt,A,spd){
  aim('LeftArm',comp(.35,.60+spread,-.72+ba*.9,v_x));aim('LeftForeArm',comp(.50,.10,-.34+ba*.4,v_y));
  // back (right) arm
  aim('RightArm',comp(-.30,-.72-spread,-.66+ba*.8,v_x));aim('RightForeArm',comp(-.05,-.62,-.42+ba*.3,v_y));
- Object.keys(bone).forEach(n=>{if(/^(Left|Right)Hand(Index|Middle|Ring|Pinky|Thumb)[1-3]$/.test(n)){bone[n].quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),(n.startsWith('Left')?1:-1)*(/Thumb/.test(n)?.3:.65)));}});
+ if(!window.__fing){window.__fing=Object.keys(bone).filter(n=>/^(Left|Right)Hand(Index|Middle|Ring|Pinky|Thumb)[1-3]$/.test(n)).map(n=>[n,(n.startsWith('Left')?1:-1)*(/Thumb/.test(n)?.3:.65)]);window.__fq=new THREE.Quaternion();}
+ for(const [n,a] of window.__fing)bone[n].quaternion.multiply(window.__fq.setFromAxisAngle(AX_Z,a));
  // --- legs: IK to feet planted on the deck
  const feet=[['Left',.33,.62],['Right',-.34,-.52]];
  feet.forEach(([s,fz,fy])=>{
@@ -377,7 +378,7 @@ function riderPose(dt,A,spd){
  });
 }
 /* ---------- physics ---------- */
-const GRAV=16,_f=new V3(),_ft=new V3(),_lat=new V3(),_hv=new V3(),Yv=new V3(0,1,0);
+const _nb=new V3(),GRAV=16,_f=new V3(),_ft=new V3(),_lat=new V3(),_hv=new V3(),Yv=new V3(0,1,0);
 function land(hg){
  P.pos.y=hg;normalAt(P.pos.x,P.pos.z,P.nrm);
  const vn=P.vel.dot(P.nrm);_hv.set(P.vel.x,0,P.vel.z);const hs=_hv.length();
@@ -552,7 +553,7 @@ function updHUD(){
  let bp=null,bd=1e9;for(const p of props.pois){const d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z);if(d<bd){bd=d;bp=p;}}
  let bdr=null,bdd=1e9;for(const d of dragons){const q=Math.hypot(d.pos.x-P.pos.x,d.pos.z-P.pos.z);if(q<bdd&&!d.tamed){bdd=q;bdr=d;}}
  hud.poi.textContent=(bp?bp.name+' · '+Math.round(bd)+' m '+dirName(bp.x-P.pos.x,bp.z-P.pos.z):'')+(bdr?'   |   🐉 '+bdr.name+' '+Math.round(bdd)+' m '+dirName(bdr.pos.x-P.pos.x,bdr.pos.z-P.pos.z):'');
- let near=false;if(!P.mount&&!P.grind)for(const d of dragons){if(!d.rider&&!d.tamed&&backPoint(d,0,new V3()).distanceTo(P.pos)<30)near=true;}
+ let near=false;if(!P.mount&&!P.grind)for(const d of dragons){if(!d.rider&&!d.tamed&&backPoint(d,0,_nb).distanceTo(P.pos)<30)near=true;}
  hud.hint.style.display=near?'block':'none';if(near)hud.hint.textContent='Press '+(!kbMode&&!touchOnly()?'△':'C / GRIND')+' to hook the dragon!';
  if(props.chimneys.length&&Math.random()<.25){const c=props.chimneys[(Math.random()*props.chimneys.length)|0];emit(c,(Math.random()-.5)*.4+.8,1.4+Math.random(),(Math.random()-.5)*.4,3.2,.55,.55,.58);}
  {const sf=document.getElementById('speedfx');if(sf)sf.style.opacity=G.state==='play'&&!P.mount?clamp((Math.hypot(P.vel.x,P.vel.z)-38)/55,0,.5):0;}
