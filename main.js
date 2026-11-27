@@ -12,13 +12,14 @@ const $=id=>document.getElementById(id);
 const V3=THREE.Vector3;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
-const isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+const isTouch=matchMedia('(pointer:coarse)').matches&&!matchMedia('(hover:hover)').matches;
+let kbMode=false;/* PlayStation glyphs by default; keyboard text only once the keyboard is actually used */
 const QS=new URLSearchParams(location.search);
 /* ---------- input ---------- */
 const keys={},pressed={};
 const kd=k=>{k=k.length>1?k:k.toLowerCase();if(!keys[k])pressed[k]=true;keys[k]=true;};
 const ku=k=>{k=k.length>1?k:k.toLowerCase();keys[k]=false;};
-addEventListener('keydown',e=>{kd(e.key);if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();});
+addEventListener('keydown',e=>{if(e.key!=='Enter'&&!e.metaKey&&!e.ctrlKey&&!kbMode){kbMode=true;refreshHelp();}kd(e.key);if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();});
 addEventListener('keyup',e=>ku(e.key));
 const stick={x:0,y:0},gpad={x:0,y:0,l1:0,r1:0,on:false};
 /* PlayStation (DualShock 4 / DualSense) layout, Tony Hawk style:
@@ -28,8 +29,9 @@ const GPMAP={0:' ',1:'z',2:'x',3:'c',6:'s',7:'w'};const gpPrev={};
 function gpButtons(p,b){const k=i=>!!(p.buttons[i]&&p.buttons[i].pressed);return k(b);}
 function pollPad(){
  const pads=(navigator.getGamepads?navigator.getGamepads():[])||[];let p=null;for(const q of pads)if(q&&q.connected){p=q;break;}
- if(!p){if(gpad.on){gpad.on=false;gpad.x=gpad.y=gpad.l1=gpad.r1=0;}return;}
- if(!gpad.on){gpad.on=true;const c=$('ctl');if(c)c.innerHTML=GPHELP;}
+ if(!p){if(gpad.on){gpad.on=false;gpad.x=gpad.y=gpad.l1=gpad.r1=0;if(isTouch)$('tp').style.display='block';}return;}
+ if(!gpad.on){gpad.on=true;$('tp').style.display='none';}
+ if(kbMode&&(p.buttons.some(b=>b&&b.pressed)||Math.hypot(p.axes[0]||0,p.axes[1]||0)>.5)){kbMode=false;refreshHelp();}
  const dz=v=>Math.abs(v)<.18?0:(v-Math.sign(v)*.18)/.82;
  const dl=k(14)?-1:k(15)?1:0,du=k(12)?-1:k(13)?1:0;function k(i){return gpButtons(p,i);}
  gpad.x=clamp(dz(p.axes[0]||0)+dl,-1,1);gpad.y=clamp(dz(p.axes[1]||0)+du,-1,1);
@@ -54,8 +56,13 @@ if(isTouch){
  const se=e=>{for(const t of e.changedTouches)if(t.identifier===sid){sid=null;stick.x=stick.y=0;kn.style.transform='';}};
  st.addEventListener('touchend',se);st.addEventListener('touchcancel',se);
 }
-$('ctl').innerHTML=isTouch?'Left stick: steer (◀ ▶) and push (▲) · JUMP (hold &amp; release) · FLIP / GRAB in the air · GRIND hooks rails &amp; dragons · FUS / YOL / TIID are Thu\'um Shouts'
- :'<kbd>W</kbd> push <kbd>A</kbd><kbd>D</kbd> steer / air-spin <kbd>S</kbd> brake <kbd>Space</kbd> ollie (hold &amp; release)<br><kbd>Z</kbd> flip <kbd>X</kbd> grab <kbd>C</kbd> grind rails / hook dragons<br><kbd>Q</kbd> Fus-Ro-Shred <kbd>E</kbd> Yol-Toor-Flip <kbd>R</kbd> Tiid-Klo-Ollie';
+const KBHELP='<kbd>W</kbd> push <kbd>A</kbd><kbd>D</kbd> steer / air-spin <kbd>S</kbd> brake <kbd>Space</kbd> ollie (hold &amp; release)<br><kbd>Z</kbd> flip <kbd>X</kbd> grab <kbd>C</kbd> grind rails / hook dragons<br><kbd>Q</kbd> Fus-Ro-Shred <kbd>E</kbd> Yol-Toor-Flip <kbd>R</kbd> Tiid-Klo-Ollie';
+const TCHELP='Left stick: steer (◀ ▶) and push (▲) · JUMP (hold &amp; release) · FLIP / GRAB in the air · GRIND hooks rails &amp; dragons · FUS / YOL / TIID are Thu\'um Shouts';
+const KBGOAL='<b>1</b> Skate downhill (W) and hit gold ramps. <b>2</b> Press <b>C</b> near a dragon to leap onto its spine. <b>3</b> Balance with A / D and mash Z / X to drain its Will bar — tame all 3. Shouts (Q / E / R) unlock as you bank Gnar.';
+const PSGOAL='<b>1</b> Skate downhill (<kbd>L-Stick</kbd> ▲ / <kbd>R2</kbd>) and hit gold ramps. <b>2</b> Press <kbd>△</kbd> near a dragon to leap onto its spine. <b>3</b> Balance with the stick and mash <kbd>○</kbd> / <kbd>□</kbd> to drain its Will bar — tame all 3. Shouts (<kbd>R-Stick</kbd> ◀ ▲ ▶) unlock as you bank Gnar.';
+const touchOnly=()=>isTouch&&!gpad.on;
+function refreshHelp(){const t=touchOnly();$('ctl').innerHTML=t?TCHELP:kbMode?KBHELP:GPHELP;$('goal').innerHTML=(t||kbMode)?KBGOAL:PSGOAL;}
+refreshHelp();
 /* ---------- renderer / scene ---------- */
 const canvas=$('gl');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
@@ -418,7 +425,7 @@ function moveStep(dt,A){
  if(P.grounded){
   for(const r of ramps)if(r.boost&&rampH(r,P.pos.x,P.pos.z)>.3){P.kick=r;P.kickT=G.t;}
   if(P.pos.y>hg+Math.max(.45,P.vel.length()*dt*.6)){P.grounded=false;P.airT=0;P.spin=0;
-   if(P.kick&&G.t-P.kickT<.5&&P.vel.length()>5){P.vel.y+=6+P.vel.length()*.15;P.vel.addScaledVector(_f.set(P.kick.c,0,P.kick.s),5);say('UPDRAFT! Find the dragon — press C to hook.',1.8);sfx(260,.5,'sawtooth',.08,500);burst(P.pos,30,12,.9,.4,.8,1);P.kick=null;}}
+   if(P.kick&&G.t-P.kickT<.5&&P.vel.length()>5){P.vel.y+=6+P.vel.length()*.15;P.vel.addScaledVector(_f.set(P.kick.c,0,P.kick.s),5);say('UPDRAFT! Find the dragon — press '+(kbMode||touchOnly()?'C':'△')+' to hook.',1.8);sfx(260,.5,'sawtooth',.08,500);burst(P.pos,30,12,.9,.4,.8,1);P.kick=null;}}
   else{P.pos.y=hg;normalAt(P.pos.x,P.pos.z,P.nrm);P.vel.addScaledVector(P.nrm,-P.vel.dot(P.nrm));}
  }else if(P.pos.y<=hg)land(hg);
  P.wasSpace=sp;
@@ -426,8 +433,8 @@ function moveStep(dt,A){
 function tryMount(){
  const R=G.tiid>0?36:28;let best=null,bd=1e9,bs=0;
  for(const d of dragons){if(d.rider)continue;for(let s=-d.len*.4;s<=d.len*.4;s+=1.5){const q=backPoint(d,s,new V3()),dist=q.distanceTo(P.pos);if(dist<bd){bd=dist;best=d;bs=s;}}}
- if(best&&bd<R){P.mount=best;best.rider=true;P.s=bs;P.bal=0;P.vel.set(0,0,0);P.grounded=false;addTrick('Dragon Hook',1500);say('DRAGON-GRIND! Balance with A / D',1.6);sfx(160,.5,'sawtooth',.09,400);G.shake=.5;burst(P.pos,30,10,.8,1,.7,.3);}
- else say('Too far — skate toward the dragon, then press C!',1.4);
+ if(best&&bd<R){P.mount=best;best.rider=true;P.s=bs;P.bal=0;P.vel.set(0,0,0);P.grounded=false;addTrick('Dragon Hook',1500);say('DRAGON-GRIND! Balance with '+(kbMode||touchOnly()?'A / D':'the stick'),1.6);sfx(160,.5,'sawtooth',.09,400);G.shake=.5;burst(P.pos,30,10,.8,1,.7,.3);}
+ else say('Too far — skate toward the dragon, then press '+(kbMode||touchOnly()?'C':'△')+'!',1.4);
 }
 function grindStep(dt,A){
  const g=P.grind,r=g.rail,ab=r.b.clone().sub(r.a),dir=ab.clone().normalize().multiplyScalar(g.dir);
@@ -529,7 +536,7 @@ const hud={score:$('score'),sub:$('sub'),cl:$('cl'),cp:$('cp'),spd:$('spd'),bar:
 const COMPASS=['N','NE','E','SE','S','SW','W','NW'];
 function dirName(dx,dz){const a=Math.atan2(dx,-dz);return COMPASS[((Math.round(a/(Math.PI/4))%8)+8)%8];}
 function updHUD(){
- hud.score.textContent='GNAR '+Math.round(G.score).toLocaleString();hud.sub.textContent='Dragons tamed '+G.tamed+' / 3 — '+(()=>{const g=gpad.on,S=g?'✕':'Space',C=g?'△':'C',T=g?'○ / □':'Z / X',AD=g?'the stick':'A / D';return P.mount?'Balance with '+AD+', spam '+T+' for tricks!':P.grind?'Hold '+AD+' to balance, '+S+' to hop off':!P.grounded?'In the air: press '+C+' near a dragon to hook it!':'Skate to the nearest 🐉 and press '+C+' — or hit a gold ramp!';})();
+ hud.score.textContent='GNAR '+Math.round(G.score).toLocaleString();hud.sub.textContent='Dragons tamed '+G.tamed+' / 3 — '+(()=>{const g=!kbMode&&!touchOnly(),S=g?'✕':'Space',C=g?'△':'C',T=g?'○ / □':'Z / X',AD=g?'the stick':'A / D';return P.mount?'Balance with '+AD+', spam '+T+' for tricks!':P.grind?'Hold '+AD+' to balance, '+S+' to hop off':!P.grounded?'In the air: press '+C+' near a dragon to hook it!':'Skate to the nearest 🐉 and press '+C+' — or hit a gold ramp!';})();
  const c=G.combo;hud.cl.textContent=c.list.slice(-3).join(' + ');hud.cp.textContent=c.pts>0?Math.round(c.pts).toLocaleString()+' × '+c.mult+(G.flame>0?' 🔥':''):'';
  const spd=P.vel.length(),disp=Math.round(clamp(spd*3.4,0,150));hud.spd.textContent=disp;hud.bar.style.width=Math.min(100,disp/1.5)+'%';
  hud.segs.forEach((s,i)=>s.classList.toggle('on',i<G.meter));
@@ -541,7 +548,7 @@ function updHUD(){
  let bdr=null,bdd=1e9;for(const d of dragons){const q=Math.hypot(d.pos.x-P.pos.x,d.pos.z-P.pos.z);if(q<bdd&&!d.tamed){bdd=q;bdr=d;}}
  hud.poi.textContent=(bp?bp.name+' · '+Math.round(bd)+' m '+dirName(bp.x-P.pos.x,bp.z-P.pos.z):'')+(bdr?'   |   🐉 '+bdr.name+' '+Math.round(bdd)+' m '+dirName(bdr.pos.x-P.pos.x,bdr.pos.z-P.pos.z):'');
  let near=false;if(!P.mount&&!P.grind)for(const d of dragons){if(!d.rider&&!d.tamed&&backPoint(d,0,new V3()).distanceTo(P.pos)<30)near=true;}
- hud.hint.style.display=near?'block':'none';if(near)hud.hint.textContent='Press '+(gpad.on?'△':'C / GRIND')+' to hook the dragon!';
+ hud.hint.style.display=near?'block':'none';if(near)hud.hint.textContent='Press '+(!kbMode&&!touchOnly()?'△':'C / GRIND')+' to hook the dragon!';
  if(props.chimneys.length&&Math.random()<.25){const c=props.chimneys[(Math.random()*props.chimneys.length)|0];emit(c,(Math.random()-.5)*.4+.8,1.4+Math.random(),(Math.random()-.5)*.4,3.2,.55,.55,.58);}
  {const sf=document.getElementById('speedfx');if(sf)sf.style.opacity=G.state==='play'&&!P.mount?clamp((Math.hypot(P.vel.x,P.vel.z)-38)/55,0,.5):0;}
  if(G.msgT>0){G.msgT-=G.rdt||1/60;if(G.msgT<=0)hud.msg.style.opacity=0;}
