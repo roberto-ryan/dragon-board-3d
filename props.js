@@ -3,6 +3,7 @@ const {Vector3}=THREE;
 let seed=1337;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
 const rr=(a,b)=>a+rnd()*(b-a);
 
+const _RM={};
 function wedgeRamp(scene,rp,mat){
  const nu=16,nv=6,P=[],I=[],U=[];
  const at=(u,v)=>{const x=rp.x+u*rp.c-v*rp.s,z=rp.z+u*rp.s+v*rp.c;return [x,z];};
@@ -21,10 +22,10 @@ function wedgeRamp(scene,rp,mat){
  }
  quad(surf(rp.len,rp.w/2),grnd(rp.len,rp.w/2),grnd(rp.len,-rp.w/2),surf(rp.len,-rp.w/2),[0,0,0,1,1,1,1,0]);
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();
- const mm=mat.clone();mm.side=THREE.DoubleSide;mm.color=new THREE.Color(0xc9a87a);mm.emissive=new THREE.Color(0x3a2814);const m=new THREE.Mesh(g,mm);m.castShadow=m.receiveShadow=true;scene.add(m);
+ const mm=_RM.ramp||(_RM.ramp=(()=>{const q=mat.clone();q.side=THREE.DoubleSide;q.color=new THREE.Color(0xc9a87a);q.emissive=new THREE.Color(0x3a2814);return q;})());const m=new THREE.Mesh(g,mm);m.castShadow=m.receiveShadow=true;scene.add(m);
  // glowing lip marker
  const [lx,ly,lz]=surf(rp.len,0);
- const lip=new THREE.Mesh(new THREE.BoxGeometry(.14,.14,rp.w),new THREE.MeshStandardMaterial(rp.boost?{color:0x66ccff,emissive:0x2299ff,emissiveIntensity:2.2}:{color:0xffc04a,emissive:0xff9a1a,emissiveIntensity:1.2}));
+ const lk=rp.boost?'lipB':'lipN';const lip=new THREE.Mesh(new THREE.BoxGeometry(.14,.14,rp.w),_RM[lk]||(_RM[lk]=new THREE.MeshStandardMaterial(rp.boost?{color:0x66ccff,emissive:0x2299ff,emissiveIntensity:2.2}:{color:0xffc04a,emissive:0xff9a1a,emissiveIntensity:1.2})));
  lip.position.set(lx,ly+.15,lz);lip.rotation.y=-Math.atan2(rp.s,rp.c);scene.add(lip);
 }
 function addRamp(scene,mat,x,z,len,w,h,yaw,boost){
@@ -41,6 +42,7 @@ export function buildProps(scene,tex,dragonPaths){
  const addObst=(x,z,r)=>{const k=Math.floor(x/16)+','+Math.floor(z/16);let a=out.obst.get(k);if(!a)out.obst.set(k,a=[]);a.push({x,z,r});};
  out.obstNear=(x,z)=>{const ci=Math.floor(x/16),cj=Math.floor(z/16),res=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=out.obst.get((ci+i)+','+(cj+j));if(a)res.push(...a);}return res;};
  // --- ramps: starter park near origin + scattered + dragon kickers
+ const nRp0=scene.children.length;
  const used=[];
  const free=(x,z,d)=>used.every(u=>Math.hypot(u[0]-x,u[1]-z)>d);
  const place=(x,z,len,w,h,d)=>{if(!free(x,z,d||26))return;const lv=Ht(x,z);if(lv<WATER_Y+2)return;used.push([x,z]);addRamp(scene,wood,x,z,len,w,h);};
@@ -50,6 +52,7 @@ export function buildProps(scene,tex,dragonPaths){
   const sx=x-Math.cos(a+Math.PI/2)*16,sz=z-Math.sin(a+Math.PI/2)*16;
   if(Ht(x,z)>WATER_Y+3&&Ht(sx,sz)>WATER_Y+3&&free(x,z,18)){used.push([x,z]);p.kickers=(p.kickers||[]);
    p.kickers.push(addRamp(scene,wood,sx,sz,24,11,8,a+Math.PI/2,true));} }});
+ mergeStatic(scene.children.slice(nRp0),200);
  // --- rails
  const railMat=new THREE.MeshStandardMaterial({color:0x8a8f96,metalness:.8,roughness:.35});
  const postMat=new THREE.MeshStandardMaterial({color:0x3a2c1e,roughness:.9});
@@ -85,7 +88,7 @@ export function buildProps(scene,tex,dragonPaths){
   T.push([x,h,z,rr(.8,1.5),rnd()*6.28]);addObst(x,z,.7*rr(.8,1.9));
  }
 /* merge static meshes sharing a material (per spatial cell) into one draw call */
- function mergeStatic(list,cell){cell=cell||1e9;const meshes=[];list.forEach(o=>{o.updateMatrixWorld(true);o.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&!m.isSkinnedMesh&&!Array.isArray(m.material))meshes.push(m);});});
+ function mergeStatic(list,cell){cell=cell||Infinity;const meshes=[];list.forEach(o=>{o.updateMatrixWorld(true);o.traverse(m=>{if(m.isMesh&&!m.isInstancedMesh&&!m.isSkinnedMesh&&!Array.isArray(m.material))meshes.push(m);});});
   const groups=new Map();
   for(const m of meshes){const p=m.matrixWorld.elements,k=m.material.uuid+(m.castShadow?'c':'-')+(m.receiveShadow?'r':'-')+Math.floor(p[12]/cell)+','+Math.floor(p[14]/cell);let a=groups.get(k);if(!a)groups.set(k,a=[]);a.push(m);}
   for(const ms of groups.values()){
@@ -184,7 +187,7 @@ export function buildProps(scene,tex,dragonPaths){
  const N=3500,pa=new Float32Array(N*3);for(let i=0;i<N*3;i++)pa[i]=(Math.random()-.5)*100+(i%3===1?30:0);
  const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(pa,3));
  const sp=document.createElement('canvas');sp.width=sp.height=32;const sx=sp.getContext('2d');const gr=sx.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'#fff');gr.addColorStop(1,'rgba(255,255,255,0)');sx.fillStyle=gr;sx.fillRect(0,0,32,32);
- const snow=new THREE.Points(sg,new THREE.PointsMaterial({size:.22,map:new THREE.CanvasTexture(sp),transparent:true,depthWrite:false,opacity:.85}));snow.frustumCulled=false;scene.add(snow);
+ const snow=new THREE.Points(sg,new THREE.PointsMaterial({size:.22,map:new THREE.CanvasTexture(sp),transparent:true,depthWrite:false,opacity:.85}));snow.frustumCulled=false;snow.userData.noRefl=true;scene.add(snow);
  out.updateSnow=(dt,cam)=>{const a=sg.attributes.position.array,cp=cam.position,pn=performance.now()*.0005;for(let i=0;i<N;i++){
    a[i*3+1]-=(2.4+(i%5)*.35)*dt;a[i*3]+=Math.sin(i*1.7+pn)*.5*dt;
    if(a[i*3]-cp.x>50)a[i*3]-=100;else if(a[i*3]-cp.x<-50)a[i*3]+=100;

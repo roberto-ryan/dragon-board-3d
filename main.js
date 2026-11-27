@@ -73,27 +73,28 @@ const cam=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.3,1800);
 let composer=null,gradePass=null;
 function initPost(){try{composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,cam));
  const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),.32,.5,.86);{const bs=bloom.setSize.bind(bloom);bloom.setSize=(w,h)=>bs(w*.5,h*.5);}composer.addPass(bloom);
- composer.addPass(new OutputPass());
- gradePass=new ShaderPass({uniforms:{tDiffuse:{value:null},uT:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float uT;varying vec2 vUv;
-  float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+uT)*43758.5453);}
-  void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;float l=dot(c,vec3(.299,.587,.114));
-   c=mix(vec3(l),c,.9);                       // slight desaturate
-   c=mix(c,c*vec3(.94,1.0,1.08),1.-smoothstep(0.,.45,l)); // cool shadows
-   c=mix(c,c*vec3(1.07,1.02,.92),smoothstep(.55,1.,l));   // warm highlights
-   c=mix(c,smoothstep(0.,1.,c),.2);c=pow(max(c,0.),vec3(.96))+.008;                           // contrast
-   float vg=smoothstep(.95,.35,length(vUv-.5)*1.25);c*=mix(.9,1.,vg);c+=.012;c+=(h(vUv*1000.)-.5)*.026;                 // grain
-   gl_FragColor=vec4(max(c,0.),1.);}`});
- composer.addPass(gradePass);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}catch(e){console.error('post',e);composer=null;}}
+ {const op=new OutputPass();let f=op.material.fragmentShader;
+  f=f.replace('void main() {','uniform float uT;float gh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+uT)*43758.5453);}\nvoid main() {');
+  const k=f.lastIndexOf('}');
+  f=f.slice(0,k)+`vec3 c=gl_FragColor.rgb;float l=dot(c,vec3(.299,.587,.114));
+   c=mix(vec3(l),c,.9);
+   c=mix(c,c*vec3(.94,1.0,1.08),1.-smoothstep(0.,.45,l));
+   c=mix(c,c*vec3(1.07,1.02,.92),smoothstep(.55,1.,l));
+   c=mix(c,smoothstep(0.,1.,c),.2);c=pow(max(c,0.),vec3(.96))+.008;
+   float vg=smoothstep(.95,.35,length(vUv-.5)*1.25);c*=mix(.9,1.,vg);c+=.012;c+=(gh(vUv*1000.)-.5)*.026;
+   gl_FragColor=vec4(max(c,0.),1.);
+  `+f.slice(k);
+  op.material.fragmentShader=f;op.uniforms.uT={value:0};gradePass={uniforms:op.uniforms};composer.addPass(op);}
+composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}catch(e){console.error('post',e);composer=null;}}
 /* adaptive resolution: hold ~60 fps by trading pixel ratio. Targets are fixed (not display-derived) so a stalled startup can't skew them. */
 let curPR=PR_MAX;
 function applySize(full){const pr=PR_MAX*prScale;
  if(Math.abs(pr-curPR)>1e-3){curPR=pr;renderer.setPixelRatio(pr);if(composer)composer.setPixelRatio(pr);}
  if(full){renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight);}}
 const ft={avg:0,t:0,pt:0,last:performance.now(),good:0,cool:0,need:10,ceil:1,upAt:-1e9};
-function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>250||G.state!=='play'||G.paused)return;
+function adaptRes(){const n=performance.now(),d=n-ft.last;ft.last=n;if(d>100||G.state!=='play'||G.paused)return;
  ft.pt+=d;if(ft.pt<1500)return; /* skip first-use shader compiles */
- ft.avg=ft.avg?ft.avg+(d-ft.avg)*.12:d;ft.t+=d;if(ft.cool>0)ft.cool-=d;if(ft.t<500||ft.cool>0)return;ft.t=0;
+ ft.avg=ft.avg?ft.avg+(Math.min(d,40)-ft.avg)*.12:d;ft.t+=d;if(ft.cool>0)ft.cool-=d;if(ft.t<500||ft.cool>0)return;ft.t=0;
  let s=prScale;
  if(ft.avg>20.5){s=Math.max(.55,prScale-(ft.avg>30?.2:.1));ft.good=0;
   if(n-ft.upAt<12000){ft.ceil=Math.min(ft.ceil,s);ft.need=Math.min(ft.need*2,160);}}
@@ -155,8 +156,8 @@ function updateDragon(d,dt){
 }
 // point on dragon's back (world) for param s along the spine
 const _bp=new V3();
-function backPoint(d,s,out){
- out=out||_bp;d.pivot.updateMatrixWorld(true);
+function backPoint(d,s,out,nu){
+ out=out||_bp;if(!nu)d.pivot.updateMatrixWorld(true);
  return out.set(0,d.h*BACK_Y,s*.55).applyMatrix4(d.pivot.matrixWorld);
 }
 /* ---------- guards (Soldier clones) ---------- */
@@ -179,7 +180,7 @@ for(let i=0;i<60;i++){const a=Math.random()*6.283,r=rr(14,330),x=Math.cos(a)*r,z
 const NP=700,pPos=new Float32Array(NP*3),pCol=new Float32Array(NP*3),pVel=new Float32Array(NP*3),pLife=new Float32Array(NP);let pI=0;
 const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pPos,3));pg.setAttribute('color',new THREE.BufferAttribute(pCol,3));
 const spc=document.createElement('canvas');spc.width=spc.height=32;{const x=spc.getContext('2d'),g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'#fff');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,32,32);}
-const pts=new THREE.Points(pg,new THREE.PointsMaterial({size:.2,map:new THREE.CanvasTexture(spc),vertexColors:true,transparent:true,depthWrite:false}));pts.frustumCulled=false;scene.add(pts);
+const pts=new THREE.Points(pg,new THREE.PointsMaterial({size:.2,map:new THREE.CanvasTexture(spc),vertexColors:true,transparent:true,depthWrite:false}));pts.frustumCulled=false;pts.userData.noRefl=true;scene.add(pts);
 for(let i=0;i<NP;i++)pPos[i*3+1]=-9999;
 function emit(p,vx,vy,vz,life,r,g,b){const i=pI++%NP;pPos[i*3]=p.x;pPos[i*3+1]=p.y;pPos[i*3+2]=p.z;pVel[i*3]=vx;pVel[i*3+1]=vy;pVel[i*3+2]=vz;pLife[i]=life;pCol[i*3]=r;pCol[i*3+1]=g;pCol[i*3+2]=b;}
 function burst(p,n,sp,life,r,g,b,up){for(let i=0;i<n;i++)emit(p,(Math.random()-.5)*sp,Math.random()*sp*(up||.7),(Math.random()-.5)*sp,life*(.5+Math.random()),r,g,b);}
@@ -323,6 +324,7 @@ function updateGrass(dt,px,pz){gUT.value+=dt;const bx=Math.floor(px/GC),bz=Math.
   else{const sl=Math.abs(H(x+.6,z)-h)+Math.abs(H(x,z+.6)-h);if(sl>.55)s=0;}
   _gq.setFromAxisAngle(Yv,r1*6.28);_gs.set(s*.5,s*.36*(.7+r2*.8),s*.5);_gp.set(x,h-.02,z);_gm.compose(_gp,_gq,_gs);grassM.setMatrixAt(i,_gm);
   _gc.setHSL(.24+r3*.07,.35+r2*.2,.55+r1*.35);grassM.setColorAt(i,_gc);}
+ {const st=gCur,e=st+n,rs=e<=gBlades?[[st,n]]:[[st,gBlades-st],[0,e-gBlades]],im=grassM.instanceMatrix,ic=grassM.instanceColor;im.clearUpdateRanges();if(ic)ic.clearUpdateRanges();for(const [a,c] of rs){im.addUpdateRange(a*16,c*16);if(ic)ic.addUpdateRange(a*3,c*3);}}
  gCur=(gCur+n)%gBlades;grassM.instanceMatrix.needsUpdate=true;if(grassM.instanceColor)grassM.instanceColor.needsUpdate=true;}
 
 /* ---------- procedural skate stance (leg IK on the deck) ---------- */
@@ -405,7 +407,7 @@ function riderPose(dt,A,spd){
  });
 }
 /* ---------- physics ---------- */
-const _nb=new V3(),GRAV=16,_f=new V3(),_ft=new V3(),_lat=new V3(),_hv=new V3(),Yv=new V3(0,1,0);
+const _nb=new V3(),_sr=new V3(),_su=new V3(),_st=new V3(),_ra=new V3(),_rb2=new V3(),_rq=new V3(),_tq=new V3(),GRAV=16,_f=new V3(),_ft=new V3(),_lat=new V3(),_hv=new V3(),Yv=new V3(0,1,0);
 function land(hg){
  const bigAir=P.airT>.5;P.pos.y=hg;normalAt(P.pos.x,P.pos.z,P.nrm);
  const vn=P.vel.dot(P.nrm);_hv.set(P.vel.x,0,P.vel.z);const hs=_hv.length();
@@ -466,7 +468,7 @@ function moveStep(dt,A){
  // rail / dragon hook
  if(pressed.c||(keys.c&&!P.grounded)){
   let hooked=false;
-  for(const r of props.rails){const ab=r.b.clone().sub(r.a);const t=clamp(P.pos.clone().sub(r.a).dot(ab)/(r.len*r.len),0,1);const q=r.a.clone().addScaledVector(ab,t);
+  for(const r of props.rails){const ab=_ra.copy(r.b).sub(r.a);const t=clamp(_rb2.copy(P.pos).sub(r.a).dot(ab)/(r.len*r.len),0,1);const q=_rq.copy(r.a).addScaledVector(ab,t);
    if(q.distanceTo(P.pos)<4.2){P.man=null;P.grind={rail:r,t,dir:P.vel.dot(ab)>=0?1:-1,sp:Math.max(P.vel.length(),8)};P.bal=0;P.grounded=false;P.vel.set(0,0,0);sfx(700,.1,'sawtooth',.05);hooked=true;break;}}
   if(!hooked&&pressed.c)tryMount();
  }
@@ -482,7 +484,7 @@ function moveStep(dt,A){
 }
 function tryMount(){
  P.man=null;const R=G.tiid>0?36:28;let best=null,bd=1e9,bs=0;
- for(const d of dragons){if(d.rider)continue;for(let s=-d.len*.4;s<=d.len*.4;s+=1.5){const q=backPoint(d,s,new V3()),dist=q.distanceTo(P.pos);if(dist<bd){bd=dist;best=d;bs=s;}}}
+ for(const d of dragons){if(d.rider)continue;d.pivot.updateMatrixWorld(true);for(let s=-d.len*.4;s<=d.len*.4;s+=1.5){const q=backPoint(d,s,_tq,true),dist=q.distanceTo(P.pos);if(dist<bd){bd=dist;best=d;bs=s;}}}
  if(best&&bd<R){P.mount=best;best.rider=true;P.s=bs;P.bal=0;P.vel.set(0,0,0);P.grounded=false;addTrick('Dragon Hook',1500);say('DRAGON-GRIND! Balance with '+(kbMode||touchOnly()?'A / D':'the stick'),1.6);sfx(160,.5,'sawtooth',.09,400);G.shake=.5;burst(P.pos,30,10,.8,1,.7,.3);}
  else say('Too far — skate toward the dragon, then press '+(kbMode||touchOnly()?'C':'△')+'!',1.4);
 }
@@ -628,17 +630,17 @@ function frame(){
  if(window.__scarf)window.__scarf.rotation.x=.5+Math.sin(G.t*9)*.15+Math.min(.9,P.vel.length()*.03);
  if(!G.paused){updParticles(dtReal);props.updateSnow(dtReal,cam);W.updateWater(dtReal);}
  sunT+=dtReal;if(sunT>1){sunT=0;W.setTime(G.day%1);}
- W.light.position.copy(P.pos).addScaledVector(W.sunDir,220);W.light.target.position.copy(P.pos);W.light.target.updateMatrixWorld();
+ {const sd=W.sunDir,tx=120/1024;_sr.set(sd.z,0,-sd.x).normalize();_su.crossVectors(sd,_sr);_st.copy(P.pos);const a=_st.dot(_sr),b=_st.dot(_su);_st.addScaledVector(_sr,Math.round(a/tx)*tx-a).addScaledVector(_su,Math.round(b/tx)*tx-b);W.light.position.copy(_st).addScaledVector(sd,220);W.light.target.position.copy(_st);W.light.target.updateMatrixWorld();}
  if(G.state==='play')updHUD();
  if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}
  cam.updateMatrixWorld();_pm.multiplyMatrices(cam.projectionMatrix,_mi.copy(cam.matrixWorld).invert());_fr.setFromProjectionMatrix(_pm);
- for(const d of dragons){_sp.center.copy(d.pos);d.pivot.visible=!!d.rider||_fr.intersectsSphere(_sp);}
+ for(const d of dragons){_sp.center.copy(d.pos);d.pivot.visible=!!d.rider||Math.hypot(d.pos.x-P.pos.x,d.pos.z-P.pos.z)<85||_fr.intersectsSphere(_sp);}
  if(composer){gradePass.uniforms.uT.value=G.t%10;composer.render();}else renderer.render(scene,cam);
  adaptRes();
  for(const k in pressed)delete pressed[k];
  requestAnimationFrame(frame);
 }
-if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}try{renderer.compile(scene,cam);}catch(e){}
+if(!composer&&!window.__nopost){initPost();window.__nopost=!composer;}try{renderer.compile(scene,cam);dragons.forEach(d=>{d.pivot.visible=true;});renderer.shadowMap.needsUpdate=true;if(composer)composer.render();else renderer.render(scene,cam);}catch(e){}
 $('go').disabled=false;$('go').textContent='Skate';$('load').textContent='';
 function startGame(){if(G.state==='play')return;$('title').style.display='none';document.body.classList.remove('title');if(!AC)initAudio();G.state='play';camPos.copy(P.pos).addScaledVector(camDir,-9).y+=4;say('Carve downhill, hit a wooden kicker, find the dragons.',3.5);}
 $('go').addEventListener('click',startGame);

@@ -97,14 +97,19 @@ export async function buildWorld(scene,renderer,tex){
  for(let i=0;i<pos.count;i++)pos.setY(i,Ht(pos.getX(i),pos.getZ(i)));
  geo.computeVertexNormals();
  const uv=geo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,pos.getX(i)/6,pos.getZ(i)/6);
+ /* low-frequency masks baked per vertex (a 7.8 m grid can represent these; vertex texture taps at that spacing alias) */
+ {const n=pos.count,A=new Float32Array(n*4),B=new Float32Array(n*4);for(let i=0;i<n;i++){const x=pos.getX(i),z=pos.getZ(i);
+   A[i*4]=fbm(x/160+2.3,z/160+7.7,2);A[i*4+1]=fbm(x/350+5.1,z/350+1.3,2);A[i*4+2]=fbm(x/220+9.4,z/220+3.8,2);A[i*4+3]=fbm(x/70+6.6,z/70+.3,2);
+   B[i*4]=fbm(x/45+.7,z/45+1.9,2);B[i*4+1]=fbm(x/110+3.1,z/110+5.3,2);B[i*4+2]=fbm(x/35+8.2,z/35+2.6,2);B[i*4+3]=fbm(x/70+4.4,z/70+9.1,2);}
+  geo.setAttribute('aA',new THREE.BufferAttribute(A,4));geo.setAttribute('aB',new THREE.BufferAttribute(B,4));}
  tex.grass.wrapS=tex.grass.wrapT=THREE.RepeatWrapping;tex.grass.colorSpace=THREE.SRGBColorSpace;tex.grass.anisotropy=8;
  const rock=rockTex(),snow=snowTex();
  const mat=new THREE.MeshStandardMaterial({map:tex.grass,roughness:.92,metalness:0});
  mat.userData.rock=rock;mat.userData.snow=snow;
  mat.onBeforeCompile=sh=>{
   sh.uniforms.tRock={value:rock};sh.uniforms.tSnow={value:snow};sh.uniforms.uT=W.uT;
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;varying vec4 vA;varying vec4 vB;uniform sampler2D tRock;')
-   .replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.)).xyz;vWN=normalize(mat3(modelMatrix)*normal);\nvec2 tuv=uv;vA=vec4(texture2D(tRock,tuv*.012).r,texture2D(tRock,tuv*.0045+.1).r,texture2D(tRock,tuv*.009+.3).r,texture2D(tRock,tuv*.03+.5).r);vB=vec4(texture2D(tRock,tuv*.06+.7).r,texture2D(tRock,tuv*.02).r,texture2D(tRock,tuv*.08).r,texture2D(tRock,tuv*.03).r);');
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;varying vec4 vA;varying vec4 vB;attribute vec4 aA;attribute vec4 aB;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.)).xyz;vWN=normalize(mat3(modelMatrix)*normal);\nvA=aA;vB=aB;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;varying vec4 vA;varying vec4 vB;uniform sampler2D tRock;uniform sampler2D tSnow;uniform float uT;')
    .replace('#include <map_fragment>',`
    vec4 gr=texture2D(map,vMapUv);vec4 gr2=texture2D(map,vMapUv*.23+.37);
@@ -137,8 +142,9 @@ export async function buildWorld(scene,renderer,tex){
  const water=new Water(new THREE.PlaneGeometry(WORLD*1.4,WORLD*1.4),{textureWidth:256,textureHeight:256,waterNormals:wn,sunDirection:sun.clone(),sunColor:0xffffff,waterColor:0x0d3b4a,distortionScale:2.2,fog:true});
  water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;scene.add(water);W.water=water;
  {/* the reflection pass re-renders the scene (and the shadow map): do it every 2nd frame, without shadow re-render or grass */
-  const obr=water.onBeforeRender;let wf=0;
-  water.onBeforeRender=function(r,sc,cam){if((wf++&1))return;const g=window.__grassM,gv=g&&g.visible,su=r.shadowMap.autoUpdate;if(g)g.visible=false;r.shadowMap.autoUpdate=false;
+  const obr=water.onBeforeRender;let wf=0,lx=1e9,lz=1e9,lake=true,once=false;
+  const lakeNear=c=>{if(Math.hypot(c.x-lx,c.z-lz)>90){lx=c.x;lz=c.z;lake=false;for(let i=-3;i<=3&&!lake;i++)for(let j=-3;j<=3;j++)if(Ht(c.x+i*120,c.z+j*120)<WATER_Y+1.5){lake=true;break;}}return lake;};
+  water.onBeforeRender=function(r,sc,cam){if((wf++&1))return;if(once&&!lakeNear(cam.position))return;once=true;const g=window.__grassM,gv=g&&g.visible,su=r.shadowMap.autoUpdate;if(g)g.visible=false;r.shadowMap.autoUpdate=false;
    if(!W.noRefl)W.noRefl=scene.children.filter(o=>o.userData.noRefl);const nr=W.noRefl;for(const o of nr)o.visible=false;
    try{obr.call(this,r,sc,cam);}finally{r.shadowMap.autoUpdate=su;if(g)g.visible=gv;for(const o of nr)o.visible=true;}};}
  W.updateWater=(dt)=>{W.uT.value+=dt;water.material.uniforms.time.value+=dt*.6;water.material.uniforms.sunDirection.value.copy(sun);};
